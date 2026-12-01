@@ -436,6 +436,8 @@ def v1_result(test_id: str, request: Request):
 def v1_audio(test_id: str, request: Request):
     if (denied := _guard(request)) is not None:
         return denied
+    if test_id in SESSIONS:
+        return svc.error(404, "not_finished", "The test is still running")
     path = svc.run_file(test_id)
     wav = path.with_suffix(".wav") if path else None
     if wav is None or not wav.exists():

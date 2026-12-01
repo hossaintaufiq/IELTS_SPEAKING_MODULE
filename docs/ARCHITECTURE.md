@@ -33,8 +33,8 @@ voice speaks it. If the language model is unavailable, tests continue with bank 
 
 ## Data
 
-Each test leaves a record (`runs/run_*.json`, with the transcript) and the candidate's recording (`.wav`). Both are deleted after
-`RETENTION_DAYS` (default 30). There is no database.
+Each test leaves a record (`runs/run_*.json`, with the transcript) and the candidate's recording (`.wav`). Both are written while
+the test runs (every `SAVE_EVERY_S`, default 30 s) and deleted after `RETENTION_DAYS` (default 30). There is no database.
 
 ## Earlier design
 

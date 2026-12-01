@@ -195,7 +195,10 @@ class ExamSession:
         self._line_due: float | None = None  # line queued but not yet heard
         self._mic_limit = int(float(os.getenv("MAX_RECORDING_S", MAX_RECORDING_S)) * 16000 * 2)
         self.recording_truncated = False
-        self._wav_saved = 0
+        self._wav_saved = 0  # bytes of the recording already on disk
+        self._wav = None  # open recording while the test runs
+        self.save_every_s = float(os.getenv("SAVE_EVERY_S", "30"))  # so a crash loses little
+        self._saved_at = clock()
         self._run_path: Path | None = None
         self._last_loud_at = -1e9
         self._last_voice_at = -1e9
@@ -798,6 +801,7 @@ class ExamSession:
                     await self.send({"type": "timer", "phase": self.phase, "elapsed": round(self.elapsed(), 1), "limit": limit,
                                      "mic_chunks": self.mic_chunks, "mic_rms": round(self.mic_rms, 4)})
                     async with self._lock:
+                        self._checkpoint()
                         await self._on_tick(limit)
                 except asyncio.CancelledError:
                     raise
@@ -976,7 +980,39 @@ class ExamSession:
             self.status, self.end_reason = "aborted", self.end_reason or "aborted"
         return self.save()
 
-    def save(self) -> Path | None:
+    def _checkpoint(self) -> None:
+        """Save a running test now and then."""
+        if self.phase != DONE and self.clock() - self._saved_at >= self.save_every_s:
+            self._saved_at = self.clock()
+            self.save(final=False)
+
+    def _save_audio(self, path: Path, final: bool) -> None:
+        """Add the audio received since the last save to the recording."""
+        end = len(self._mic_pcm) // 2 * 2
+        if end > self._wav_saved:
+            if self._wav is None:
+                self._wav_saved = 0
+                file = path.with_suffix(".wav").open("wb")
+                self._wav = wave.open(file, "wb"), file
+                self._wav[0].setnchannels(1)
+                self._wav[0].setsampwidth(2)
+                self._wav[0].setframerate(16000)
+            self._wav[0].writeframes(bytes(self._mic_pcm[self._wav_saved:end]))  # also updates the header
+            self._wav[1].flush()
+            self._wav_saved = end
+        if final and self._wav:
+            self._wav[0].close()
+            self._wav[1].close()
+            self._wav = None
+
+    def _mic_stats(self) -> dict:
+        import numpy as np
+        a = np.frombuffer(bytes(self._mic_pcm[: len(self._mic_pcm) // 2 * 2]), dtype="<i2").astype(np.float64)
+        return {"mic_seconds": round(len(a) / 16000, 1), "mic_peak": round(float(np.abs(a).max()) / 32768, 4),
+                "mic_rms": round(float(np.sqrt(np.mean(a * a))) / 32768, 4), "recording_truncated": self.recording_truncated}
+
+    def save(self, final: bool = True) -> Path | None:
+        """Write the record. Before the end it is marked as interrupted, which is what it is if the service dies."""
         if not self.log:
             return None
         RUNS.mkdir(exist_ok=True)
@@ -984,26 +1020,17 @@ class ExamSession:
         if self._run_path is None:
             self._run_path = RUNS / f"run_{time.strftime('%Y%m%d_%H%M%S')}_{self.test_id}.json"
         path = self._run_path
+        self._save_audio(path, final)
+        mic = self._mic_stats() if final and len(self._mic_pcm) > 1 else {}
+        status, reason = (self.status or "aborted", self.end_reason) if final else ("aborted", "interrupted")
         lat = [e["seconds"] for e in self.log if e["type"] == "latency"]
-        mic = {}
-        pcm = bytes(self._mic_pcm[: len(self._mic_pcm) // 2 * 2])
-        if pcm:
-            import numpy as np
-            a = np.frombuffer(pcm, dtype="<i2").astype(np.float64)
-            mic = {"mic_seconds": round(len(a) / 16000, 1), "mic_peak": round(float(np.abs(a).max()) / 32768, 4),
-                   "mic_rms": round(float(np.sqrt(np.mean(a * a))) / 32768, 4), "recording_truncated": self.recording_truncated}
-            if len(pcm) != self._wav_saved:
-                with wave.open(str(path.with_suffix(".wav")), "wb") as w:
-                    w.setnchannels(1)
-                    w.setsampwidth(2)
-                    w.setframerate(16000)
-                    w.writeframes(pcm)
-                self._wav_saved = len(pcm)
         stamps = [e["at"] for e in self.log if "at" in e]
-        path.write_text(json.dumps({**mic,
-            "test_id": self.test_id, "external_user_id": self.external_user_id, "status": self.status or "aborted",
-            "end_reason": self.end_reason, "started_at": stamps[0] if stamps else None, "ended_at": stamps[-1] if stamps else None,
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps({**mic,
+            "test_id": self.test_id, "external_user_id": self.external_user_id, "status": status,
+            "end_reason": reason, "started_at": stamps[0] if stamps else None, "ended_at": stamps[-1] if stamps else None,
             "topics": [t["topic"] for t in self.plan["part1"]], "card": self.plan["cueCard"]["prompt"],
             "name": self.name, "device": self.device, "known_facts": self.known, "mic_chunks_received": self.mic_chunks,
             "latencies_s": lat, "events": self.log}, indent=2), encoding="utf-8")
+        os.replace(temp, path)                   # never leaves a half-written record
         return path
