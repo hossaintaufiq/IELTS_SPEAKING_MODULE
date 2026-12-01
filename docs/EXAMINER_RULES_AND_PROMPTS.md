@@ -407,6 +407,18 @@ A real examiner says little. About **50%** of the turns that lead to a new quest
 
 "Thank you. That is the end of the speaking test." The page is told the test is over only **after** that line has finished playing. The same closing is used when the End button is pressed, when Part 3 time is up and the candidate is silent, and at the 16-minute cap.
 
+### Silence
+
+In the introduction, the name question, Part 1, the Part 2 introduction and follow-up, and Part 3 (the Part 2 talk has its own prompts, section 8):
+
+| After | The examiner |
+|---|---|
+| 10 s of silence (`SILENCE_S`) | repeats the question |
+| 10 s more | moves on to the next question or stage |
+| 3 unanswered questions in a row | says the closing line and ends the test (`no_response`) |
+
+Any answer resets the count, and a question only counts as unanswered if no voice was heard, so unrecognised speech (a weak microphone) never ends a test. If "finish or continue?" gets no reply, the test continues. At the 16-minute limit the test closes at any stage, as soon as nobody is speaking.
+
 ### The candidate asks to finish
 
 - Phrases such as "I want to finish the test", "let's end it", "can I stop?", "I don't want to continue", "I'm done." are **not answers**. The **whole sentence** must be the request (polite words such as "sorry", "sir" or "please" are ignored), so "I want to finish my studies" or "after I finish my exam, I will travel" are ordinary answers. A sentence that names this test ("I want to stop the test") counts even with other sentences around it.
@@ -526,6 +538,7 @@ Every knob that can be changed without editing code (name, default, file). Found
 | `PART2_PREP_S` | `t["part2"]["prepare"]` | `worker/session.py` |
 | `PART2_REMIND_S` | `"5"` | `worker/session.py` |
 | `PART2_SILENCE_S` | `"6"` | `worker/session.py` |
+| `SILENCE_S` | `"10"` | `worker/session.py` |
 | `PART2_SPEAK_S` | `t["part2"]["speak"]` | `worker/session.py` |
 | `PART3_MAX_S` | `340` | `worker/session.py` |
 | `PART3_MIN_S` | `270` | `worker/session.py` |
