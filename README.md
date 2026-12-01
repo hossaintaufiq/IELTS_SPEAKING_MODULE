@@ -33,6 +33,7 @@ official IELTS score; scoring is not built yet.
 | `deploy/local/` | Running the service on a developer PC without a GPU |
 | `eval/` | Operational checks: load test, public address check and the scripted candidates they use |
 | `docs/` | The documents above |
+| `tests/` | Automated tests |
 
 ## Local development
 
@@ -45,6 +46,14 @@ python deploy/local/run_local.py voice    # speech recognition and voice on the 
 
 Both serve `http://localhost:8080` (public: `/v1`, `/health`) and `http://localhost:8081` (internal: test bench, monitor, logs). Keys are
 created once in `deploy/local/.env`. The CPU mode is slow and says nothing about quality or capacity.
+
+## Tests
+
+Run in the same environment as the service, with `pytest` installed:
+
+```
+python -m pytest
+```
 
 ## Running on a server
 

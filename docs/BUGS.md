@@ -12,7 +12,7 @@ code and out-of-date comments). No behaviour bug is fixed yet. Update this file 
 | From code | Read in the code, not run |
 | Live test | Seen in an earlier live test, cause not investigated |
 
-The review was not exhaustive: there are no automated tests in the repository, and nothing here was tried with a real student.
+The review was not exhaustive, and nothing here was tried with a real student.
 
 ## Overview
 
@@ -177,11 +177,10 @@ From code: topics marked monsoon, summer or winter in the question bank are chos
 1. B01, B02, B04, B05 together: how the examiner reads what a student says.
 2. B03.
 3. B06.
-4. Bring the automated tests back with a case for each of these.
-5. B09, B10, B12, then the rest.
+4. B09, B10, B12, then the rest.
 
 ## Not listed here
 
-Missing features are not bugs: scoring and feedback, the result webhook, a built container image, a public address, automated tests. So are
+Missing features are not bugs: scoring and feedback, the result webhook, a built container image, a public address. So are
 two design choices to review: tests may run up to 16 minutes (the official test is 11 to 14), and any valid API key can read any test. See
 `PROJECT_SUMMARY.md`.
