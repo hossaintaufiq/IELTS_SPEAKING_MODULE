@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import time
 
 from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
@@ -22,12 +21,11 @@ from worker import caption_budget as caps
 
 
 class OutputTap(FrameProcessor):
-    """Report examiner speech, interruptions and reply delay."""
+    """Report examiner speech and interruptions."""
 
     def __init__(self, session, send):
         super().__init__()
         self.session, self._send = session, send
-        self._t_stop: float | None = None
 
     async def process_frame(self, frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
@@ -35,13 +33,10 @@ class OutputTap(FrameProcessor):
             self.session.bot_started()
         elif isinstance(frame, BotStoppedSpeakingFrame):
             self.session.bot_stopped()
-        elif isinstance(frame, UserStoppedSpeakingFrame):
-            self._t_stop = time.perf_counter()
         elif isinstance(frame, (UserStartedSpeakingFrame, InterruptionFrame)):
             await self._send({"type": "interrupt"})
-        elif isinstance(frame, TTSAudioRawFrame) and self._t_stop is not None:
-            await self.session.on_latency(time.perf_counter() - self._t_stop)
-            self._t_stop = None
+        elif isinstance(frame, TTSAudioRawFrame):
+            await self.session.on_audio()
         await self.push_frame(frame, direction)
 
 
@@ -51,12 +46,13 @@ class LiveCaptionTap(FrameProcessor):
     PRE_ROLL = 16000 * 2 * 4 // 10  # 0.4 s kept so the first word is not cut
 
     def __init__(self, send, model_name: str = "small.en", device: str = "cuda",
-                 compute_type: str = "float16", interval: float | None = None, on_start=None, on_stop=None):
+                 compute_type: str = "float16", interval: float | None = None, on_start=None, on_stop=None, on_voice_end=None):
         super().__init__()
         self._enabled = caps.enabled()
         self._send, self._interval = send, caps.interval_s() if interval is None else interval
         self._max_bytes = int(caps.window_s() * 16000 * 2)
         self._on_start, self._on_stop = on_start, on_stop
+        self._on_voice_end = on_voice_end        # silence detected, before the speech is transcribed
         self._cfg = (model_name, device, compute_type)
         self._model = None
         self._pre = bytearray()
@@ -120,6 +116,8 @@ class LiveCaptionTap(FrameProcessor):
             self._end()
             if self._on_stop:
                 self._on_stop()
+            if self._on_voice_end and isinstance(frame, VADUserStoppedSpeakingFrame):
+                self._on_voice_end()
         elif isinstance(frame, InputAudioRawFrame) and self._enabled:
             if self._active:
                 self._buf.extend(frame.audio)
