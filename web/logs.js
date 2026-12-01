@@ -134,7 +134,7 @@ async function loadList() {
     let live = [];
     try { live = (await (await fetch("/api/live")).json()).sessions || []; } catch (_) { /* optional */ }
     sel.innerHTML = '<option value="live">Live: newest test</option><option value="split">Live: each device in its own panel</option>' + (live.length > 1 ? '<option value="live:all">Live: ALL devices in one timeline</option>' : "") +
-      live.map((v) => `<option value="live:${v.id}">Live: ${v.device || "device " + v.id.slice(0, 4)} (${PHASES[v.phase] || v.phase})</option>`).join("") +
+      live.map((v) => `<option value="live:${v.id}">Live: ${esc(v.device || "device " + v.id.slice(0, 4))} (${esc(PHASES[v.phase] || v.phase)})</option>`).join("") +
       list.map((r) => {
       const n = r.name;
       const label = n.slice(4, 8) + "-" + n.slice(8, 10) + "-" + n.slice(10, 12) + " " + n.slice(13, 15) + ":" + n.slice(15, 17) + ":" + n.slice(17, 19);
