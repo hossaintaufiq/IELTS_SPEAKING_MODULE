@@ -433,7 +433,7 @@ Only turns of 14 words or fewer count, and only their **last sentence**: it must
 
 ### The candidate's name
 
-"You can call me X", "everyone calls me X", "my nickname is X" in the first answer skips "what can I call you?". Pattern: `\b(?:call(?:s)? me|(?:i am|i'm|i was|i'm being) called|i go by|(?:everyone|everybody|people|friends|they) calls? me|known as|my nickname is|my short name is|my pet name is|my friends call me)\s+([A-Za-z][A-Za-z'-]+)`
+"You can call me X", "everyone calls me X", "my nickname is X" in the first answer skips "what can I call you?". Ordinary words such as "sorry", "just" or "yes" are never taken as a name; if no name is found, the examiner says only "Thank you.". Pattern: `\b(?:call(?:s)? me|(?:i am|i'm|i was|i'm being) called|i go by|(?:everyone|everybody|people|friends|they) calls? me|known as|my nickname is|my short name is|my pet name is|my friends call me)\s+([A-Za-z][A-Za-z'-]+)`
 
 ## 10. Listening: noise, hallucinations, repeat requests
 
@@ -456,7 +456,7 @@ Only turns of 14 words or fewer count, and only their **last sentence**: it must
 
 ### Requests to repeat or explain (the only way a question is repeated)
 
-The request must be what the candidate said: "Sorry?", "Pardon", "Can you repeat that?", "I didn't hear the question", "What do you mean?", "What does hobby mean?", "Please speak slowly", "What?". Polite words are ignored. "Can you repeat ..." also counts with other words around it. "My friend felt sorry for me" or "The cars are too fast" are ordinary answers. In Part 1 the question is repeated word for word; in Part 3 it is rephrased in simpler words (section 3). The patterns are in `worker/examiner/speech.py`.
+The request must be what the candidate said: "Sorry?", "Pardon", "Can you repeat that?", "I didn't hear the question", "What do you mean?", "What does hobby mean?", "Please speak slowly", "What?". Polite words are ignored. "Can you repeat ..." also counts with other words around it. "My friend felt sorry for me" or "The cars are too fast" are ordinary answers. A request works at every stage where the examiner has asked something, including the name questions and Part 2. The line is repeated word for word; in Part 3 it is rephrased in simpler words (section 3). The patterns are in `worker/examiner/speech.py`.
 
 ## 11. Speech recognition and voice settings
 

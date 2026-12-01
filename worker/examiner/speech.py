@@ -135,7 +135,10 @@ _CHANGE = re.compile("(?:" + "|".join((
 _CALL_ME = re.compile(
     r"\b(?:call(?:s)? me|(?:i am|i'm|i was|i'm being) called|i go by|(?:everyone|everybody|people|friends|they) calls? me|"
     r"known as|my nickname is|my short name is|my pet name is|my friends call me)\s+([A-Za-z][A-Za-z'-]+)", re.I)
-_NOT_NAMES = {"later", "back", "now", "tomorrow", "please", "again", "anytime", "whatever", "when", "if", "and", "or", "a", "an", "the"}
+# Words that are never a name
+NOT_NAMES = set("""a again am an and anytime back call can could do don't dont excuse fine full good hello here hey hi hmm how huh i i'm if
+  is it it's just know later madam me miss my name no not now ok okay only or pardon please repeat sir so sorry sure teacher thank thanks
+  that the there this tomorrow uh uhh um umm well whatever what what's when why would yeah yes you your""".split())
 
 
 def is_off_topic_question(text: str) -> bool:
@@ -153,7 +156,7 @@ def is_off_topic_question(text: str) -> bool:
 def extract_call_name(text: str) -> str:
     """Name from "call me ...", or ""."""
     m = _CALL_ME.search(text)
-    if not m or m.group(1).lower() in _NOT_NAMES:
+    if not m or m.group(1).lower() in NOT_NAMES:
         return ""
     return m.group(1).capitalize()
 
