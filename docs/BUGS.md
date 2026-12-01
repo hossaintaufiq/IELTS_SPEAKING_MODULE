@@ -17,7 +17,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 
 | ID | Severity | Bug | Confirmed |
 |---|---|---|---|
-| [B06](#b06) | High | The examiner does nothing when the candidate goes silent | Reproduced |
 | [B07](#b07) | High | GPU memory is not given back after heavy load | Measured |
 | [B08](#b08) | Medium | The slow-reply overload guard never triggers | Measured |
 | [B09](#b09) | Medium | The connection is not closed after the test, so the result is unavailable until the caller closes it | Reproduced |
@@ -36,13 +35,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 operators will meet. Medium = wrong in some situations. Low = small or cosmetic.
 
 ## High
-
-### B06
-**Nothing happens when the candidate goes silent.** Reproduced with 20 simulated minutes of silence: no prompt and no end in the
-introduction, Part 1, the Part 2 introduction or the Part 2 follow-up. Only Part 3 ended the test. The 16-minute limit is checked only when
-a Part 3 answer arrives. Whether the voice library closes an idle connection by itself was not checked.
-
-- **Cause:** the timer handles silence only in Parts 2 and 3 (`_on_tick` in `worker/session.py`).
 
 ### B07
 **GPU memory is not given back after heavy load.** Measured in both GPU tests (about 2 to 5 GB higher afterwards); a restart frees it. The
@@ -114,6 +106,7 @@ From code: topics marked monsoon, summer or winter in the question bank are chos
 | B04 | A normal answer is taken as "please repeat". A repeat request must be what the candidate said, not a word inside an answer |
 | B05 | "Sorry?" is accepted as the candidate's name, and repeat requests are ignored in some stages. Repeat requests work at every stage, and ordinary words are never taken as a name |
 | B03 | A student can skip through the whole test. next_part is ignored on browser token connections |
+| B06 | The examiner does nothing when the candidate goes silent. A silent candidate hears the question again, then the test moves on, and ends after three unanswered questions; the 16-minute limit applies everywhere |
 
 ## Not listed here
 

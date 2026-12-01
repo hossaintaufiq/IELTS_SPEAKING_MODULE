@@ -8,7 +8,7 @@ const PHASES = {
 };
 const REASONS = {
   completed: "finished normally", ended_by_candidate: "candidate ended it", off_topic: "too many off-test questions",
-  no_response: "no answer at the end", skipped_to_end: "skipped to the end", aborted: "connection dropped", error: "service error",
+  no_response: "stopped answering", skipped_to_end: "skipped to the end", aborted: "connection dropped", error: "service error",
 };
 const POLL_MS = 3000, LOG_MS = 6000;
 let last = null, lastOk = 0;
