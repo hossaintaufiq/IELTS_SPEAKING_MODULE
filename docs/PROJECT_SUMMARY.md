@@ -27,6 +27,8 @@ progress logs, test reports, plans and experiments that were removed in the prod
 
 ## 3. Known issues and open risks
 
+Software bugs are listed in [`BUGS.md`](BUGS.md); fix its critical ones before any student uses the service. The wider issues and risks:
+
 | Issue | Detail |
 |---|---|
 | GPU memory is not given back after heavy load | Seen in both GPU tests. A restart frees it. A fix to the restart trigger was made after the last test and is not verified on a GPU. Not expected to trigger at 10 tests or fewer |
