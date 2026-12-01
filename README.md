@@ -10,6 +10,7 @@ official IELTS score; scoring is not built yet.
 
 | Document | What it covers |
 |---|---|
+| [`LATEST_STATUS.md`](docs/LATEST_STATUS.md) | Where work stands now, open questions and how to run the next test |
 | [`PROJECT_SUMMARY.md`](docs/PROJECT_SUMMARY.md) | Status, next steps, known issues, measured performance, history |
 | [`BUGS.md`](docs/BUGS.md) | Known bugs, how each was confirmed, and the order to fix them |
 | [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) | How the service is put together |
