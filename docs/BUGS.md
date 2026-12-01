@@ -17,7 +17,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 
 | ID | Severity | Bug | Confirmed |
 |---|---|---|---|
-| [B02](#b02) | Critical | Normal answers count as off-topic questions, and the third ends the test | Reproduced |
 | [B03](#b03) | Critical | A student can skip through the whole test | Reproduced |
 | [B04](#b04) | High | A normal answer is taken as "please repeat" | Reproduced |
 | [B05](#b05) | High | "Sorry?" is accepted as the candidate's name, and repeat requests are ignored in some stages | Reproduced |
@@ -40,19 +39,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 operators will meet. Medium = wrong in some situations. Low = small or cosmetic.
 
 ## Critical
-
-### B02
-**Normal answers count as off-topic questions.** Reproduced: these three answers in a row ended a test.
-
-| Answer | Examiner's response |
-|---|---|
-| "I was very happy with my result." | Reminder that this is a test |
-| "I decided to change my subject at university." | Warning |
-| "Where do you live? I live in Mirpur." | **Test ended** |
-
-- **Cause:** patterns such as "my result" or "change ... subject" match inside statements of up to 14 words
-  (`_OFF_TOPIC` in `worker/examiner/speech.py`); three matches end the test (`_handle_off_topic`).
-- **Fix idea:** match only real questions to the examiner, and do not end a test on keyword matches alone.
 
 ### B03
 **A student can skip through the whole test.** Reproduced on `/v1/session` (mock mode, API key connection): sending `next_part` repeatedly
@@ -158,6 +144,7 @@ From code: topics marked monsoon, summer or winter in the question bank are chos
 |---|---|
 | B20 | Dead code and out-of-date comments removed |
 | B01 | A normal answer is taken as "I want to finish", and the test can end. A finish request must be a whole sentence, and only a clear reply ends the test |
+| B02 | Normal answers count as off-topic questions, and the third ends the test. Only a turn that ends by asking the examiner something counts |
 
 ## Not listed here
 
