@@ -62,9 +62,7 @@ The examiner is **Alex Morgan**, speaking British English. These lines are never
 | `part2Intro` | Now I'm going to give you a topic and I'd like you to talk about it for one to two minutes. Before you talk, you'll have one minute to think about what you're going to say. You can make some notes if you wish. Do you understand? |
 | `part2Topic` | Here is your topic. I'd like you to |
 | `part2Start` | All right? Remember you have one to two minutes for this, so don't worry if I stop you. I'll tell you when the time is up. Can you start speaking now, please? |
-| `startNow` | Can you start speaking now, please? |
 | `part2Prompt` | Can you tell me about the topic you have been given? |
-| `part2Remind` | Remember, you have one to two minutes for this. Can you start speaking now, please? |
 | `part2Time` | You still have time, so please take a moment and tell me about the topic. |
 | `part2TimeMore` | You still have time, so please tell me a little more about it. |
 | `part2Skip` | That's all right. Let's move on. |
@@ -82,7 +80,7 @@ The examiner is **Alex Morgan**, speaking British English. These lines are never
 | `recover` | Sorry, could you say that again, please? |
 | `finishDone` | All right. Thank you. That is the end of the speaking test. |
 
-`rules.TIMING` holds the company's original timings (part1: {'min': 240, 'max': 300, 'max_answer': 45}, part2: {'prepare': 60, 'speak': 120}, part3: {'min': 240, 'max': 300, 'max_answer': 90}). Only the Part 2 preparation and talk times are still read from it; Part 1 and Part 3 now use the budget in section 1.
+`rules.TIMING` holds the Part 2 preparation (60 s) and talk (120 s) times. Part 1 and Part 3 use the budget in section 1.
 
 ## 3. The LLM: model, settings and the system prompt
 

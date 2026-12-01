@@ -1,23 +1,15 @@
-"""Telling "I want to finish the test" from an ordinary answer, and reading the answer to "finish or continue?".
-
-Only short utterances count: a long answer that happens to contain the word "end" is still an answer.
-"""
+"""Detects requests to finish the test."""
 from __future__ import annotations
 
 import re
 
 _FINISH_REQUEST = [re.compile(p, re.I) for p in (
-    # "finish the test", "I want to end this exam", "stop the speaking test"
     r"\b(?:finish|end|stop|quit|terminate|complete|cancel)\b.{0,25}\b(?:test|exam|examination|interview|session)\b",
-    # "let's finish", "I want to finish", "I would like to stop", "I need to leave"
     r"\b(?:i|we)\s*(?:want|wanna|would like|'d like|need|have|am going|'m going)\s*(?:to\s*)?(?:finish|end|stop|quit|leave)\b",
     r"\blet'?s\s*(?:finish|end|stop|quit|call it)\b",
     r"\b(?:finish|end|stop)\s*(?:it|this)?\s*now\b|\bfinish\s*(?:it|this)\b",
-    # "I don't want to continue", "I do not want to go on"
     r"\b(?:i|we)\s*(?:don'?t|do not|no longer)\s*want\s*to\s*(?:continue|go on|carry on|do this|take (?:this|the))\b",
-    # "can I stop?", "could we finish?"
     r"\b(?:can|could|may)\s*(?:i|we)\s*(?:please\s*)?(?:stop|finish|end|leave|quit)\b",
-    # "I'm done." (only when that is the whole answer), "that's enough"
     r"^\W*(?:i'?m|i am|we are|we're)\s*(?:done|finished)(?:\s*(?:now|with (?:this|the test|it)))?\W*$",
     r"\bthat'?s enough\b",
 )]
@@ -25,7 +17,7 @@ _FINISH_REQUEST = [re.compile(p, re.I) for p in (
 
 def is_finish_request(text: str) -> bool:
     t = text.strip()
-    if re.match(r"^(?:what|how|when|where|why|who|which)\b", t, re.I):      # a question about the test is not a request to stop it
+    if re.match(r"^(?:what|how|when|where|why|who|which)\b", t, re.I):  # a question is not a request to stop
         return False
     return len(t.split()) <= 16 and any(p.search(t) for p in _FINISH_REQUEST)
 
@@ -42,8 +34,7 @@ def _last(rx: re.Pattern, text: str) -> int:
 
 
 def finish_answer(text: str) -> str:
-    """The reply to "Do you want to finish the speaking test, or would you like to continue?":
-    'finish', 'continue', or 'unclear' (a bare "yes" could mean either). When both words are said, the later one wins."""
+    """Return "finish", "continue" or "unclear"."""
     t = text.strip()
     if _NEGATED_FINISH.search(t):
         return "continue"
@@ -53,7 +44,7 @@ def finish_answer(text: str) -> str:
     return "finish" if f > c else "continue"
 
 
-# ---- "That's all." at the end of the Part 2 talk (a candidate who is finished must be allowed to say so) -------------
+# End of the Part 2 talk
 _DONE_TALKING = re.compile(
     r"\b(?:that'?s|that is) (?:all|it|everything|about it)\b|\bi(?:'ve| have| am|'m) (?:finished|done)\b|"
     r"\b(?:nothing|no) (?:more|else)\b|\bthat'?s the end\b", re.I)
@@ -61,7 +52,7 @@ _AFTER_DONE = {"now", "thank", "thanks", "you", "sir", "madam", "please", "so", 
 
 
 def is_done_talking(text: str) -> bool:
-    """True if the talk ends with a phrase like "that's all" / "I'm finished" / "nothing more" (optionally "thank you sir")."""
+    """True if the talk ends with "that's all" or similar."""
     t = text.strip()
     if len(t.split()) < 2:
         return False

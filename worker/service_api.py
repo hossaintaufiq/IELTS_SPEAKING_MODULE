@@ -1,8 +1,4 @@
-"""Pieces of the service API (docs/API_CONTRACT_V1.md) that do not need the voice models: API-key check and saved-test lookup.
-
-Keys come from SERVICE_API_KEYS (comma separated, one per caller, so one can be revoked on its own). With no key configured the /v1
-routes refuse every request: a service that was started without keys must not be open to anyone who finds the address.
-"""
+"""API key check and saved-test lookup."""
 from __future__ import annotations
 
 import hmac
@@ -16,7 +12,7 @@ from fastapi.responses import JSONResponse
 from worker import session as sess
 
 API_VERSION = "1"
-TEST_ID = re.compile(r"^\d{1,8}$")      # an ExamSession.test_id; it becomes part of a file name, so nothing else is accepted
+TEST_ID = re.compile(r"^\d{1,8}$")  # part of a file name
 
 
 def configured_keys() -> list[str]:
@@ -24,7 +20,7 @@ def configured_keys() -> list[str]:
 
 
 def check_bearer(header: str | None) -> str:
-    """'ok' | 'no_keys' (service has no key configured) | 'bad' (missing, malformed or wrong key)."""
+    """Return "ok", "no_keys" or "bad"."""
     keys = configured_keys()
     if not keys:
         return "no_keys"
@@ -33,7 +29,7 @@ def check_bearer(header: str | None) -> str:
         return "bad"
     token = token.strip()
     ok = False
-    for key in keys:                    # compare against every key (no early exit), in constant time
+    for key in keys:  # constant time
         ok |= hmac.compare_digest(token.encode(), key.encode())
     return "ok" if ok else "bad"
 
@@ -51,7 +47,7 @@ def auth_error(verdict: str) -> JSONResponse | None:
 
 
 def run_file(test_id: str) -> Path | None:
-    """The saved record of a finished or aborted test, or None."""
+    """Saved record of a test, or None."""
     if not TEST_ID.match(test_id) or not sess.RUNS.exists():
         return None
     found = sorted(sess.RUNS.glob(f"run_*_{test_id}.json"))

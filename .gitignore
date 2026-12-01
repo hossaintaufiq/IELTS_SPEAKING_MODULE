@@ -10,7 +10,7 @@ eval/data/audio/
 *.log
 runs/
 
-# never commit: the SSH key used for the rented GPU box, and local environments
+# never commit: SSH key and local environments
 /ssh
 /ssh.pub
 /.venv-lab/

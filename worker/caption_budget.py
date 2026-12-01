@@ -1,17 +1,4 @@
-"""Keeps live captions from taking the GPU away from the real answers.
-
-A caption is a nicety: the final transcript comes from the main speech model. But every speaking student re-decodes their last few
-seconds every second or so, so with many students captions can become the biggest load on the GPU and delay the examiner's reply.
-Three limits, all settable by environment variable (the load test decides the right values):
-
-  CAPTIONS=off              no captions at all (the small model is not even loaded)
-  CAPTION_WINDOW_S=8        only the last N seconds of speech are re-decoded (was 15)
-  CAPTION_INTERVAL_S=1.2    seconds between caption updates (was 0.9)
-  CAPTION_MAX_CONCURRENT=2  at most N caption decodes at the same moment, in the whole server; a caption that finds them all busy is
-                            skipped (the next one covers it). Real answers are never skipped.
-
-Used from the event loop only, so it needs no lock.
-"""
+"""Limits live captions so they do not slow real answers."""
 from __future__ import annotations
 
 import logging
@@ -39,10 +26,10 @@ class CaptionBudget:
         self.in_flight = self.decoded = self.skipped = 0
 
     def try_acquire(self) -> bool:
-        """True if a caption decode may start now. Call release() when it ends."""
+        """Take a caption slot if one is free."""
         if self.in_flight >= self.max_concurrent:
             self.skipped += 1
-            if self.skipped % self.warn_every == 0:      # a WARNING reaches the monitoring page's failures feed
+            if self.skipped % self.warn_every == 0:
                 log.warning("live captions are being skipped because the GPU is busy (%d skipped so far, %d decoded)", self.skipped, self.decoded)
             return False
         self.in_flight += 1

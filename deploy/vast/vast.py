@@ -1,16 +1,4 @@
-"""Thin, safe wrapper around the vastai CLI.
-
-Why a wrapper: the `vastai.exe` launcher is blocked by Windows Application Control on this PC, and
-renting should have a hard price cap and an explicit confirmation so a typo cannot burn the balance.
-
-Usage (from the repo root, with the venv python):
-    python deploy/vast/vast.py search                 # cheap verified 24 GB cards, cheapest first
-    python deploy/vast/vast.py rent OFFER_ID --max-price 0.60 --yes
-    python deploy/vast/vast.py status
-    python deploy/vast/vast.py destroy INSTANCE_ID    # ends ALL billing (stop does not)
-
-The API key comes from VAST_API_KEY in deploy/vast/.env or the environment. Never commit it.
-"""
+"""Rent and destroy vast.ai GPUs, with a price cap."""
 from __future__ import annotations
 
 import argparse
@@ -20,7 +8,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
-IMAGE = "vastai/pytorch:cuda-12.4.1-auto"  # vast.ai base image: includes sshd (plain pytorch/pytorch has none and never starts)
+IMAGE = "vastai/pytorch:cuda-12.4.1-auto"  # has an SSH server
 DEFAULT_DISK_GB = 100
 
 
@@ -34,11 +22,7 @@ def load_env() -> None:
 
 
 def cli(*args: str, capture: bool = False, yes: bool = False) -> str:
-    """Run one vastai CLI command in a fresh process.
-
-    The CLI keeps global argparse state, so it cannot be called twice in one process, and the
-    vastai.exe launcher is blocked by Windows Application Control, so we call it through python.
-    """
+    """Run one vastai command (vastai.exe is blocked on this PC)."""
     import subprocess
 
     key = os.environ.get("VAST_API_KEY")
@@ -71,7 +55,7 @@ def main() -> None:
     r.add_argument("--gpu", default="RTX_4090", help="GPU name used to look the offer up, e.g. RTX_3090")
     r.add_argument("--yes", action="store_true", help="actually rent (without it this is a dry run)")
     sub.add_parser("status")
-    stp = sub.add_parser("stop")      # pauses compute billing; the disk (and your setup) is kept, storage still billed
+    stp = sub.add_parser("stop")  # disk is still billed
     stp.add_argument("instance_id")
     sta = sub.add_parser("start")
     sta.add_argument("instance_id")
@@ -82,7 +66,6 @@ def main() -> None:
     if a.cmd == "search":
         cli("search", "offers", offer_query(a.gpu, a.min_vram_gb), "-o", "dph_total", "--limit", "15", "--storage", str(DEFAULT_DISK_GB))
     elif a.cmd == "rent":
-        # The `id=` filter returns nothing, so look the offer up in the normal search results.
         found = json.loads(cli("search", "offers", f"gpu_name={a.gpu} num_gpus=1 verified=true rentable=true", "-o", "dph_total", "--limit", "200",
                                "--storage", str(a.disk), "--raw", capture=True) or "[]")
         offers = [o for o in found if str(o.get("id")) == str(a.offer_id)]

@@ -1,5 +1,3 @@
-# Shell scripts run on the Linux GPU box and must have LF line endings even when checked out on Windows
-# (a CRLF script fails there: "set: pipefail: invalid option", seen on the first GPU test, 2026-11-24).
+# Linux files need LF line endings.
 *.sh text eol=lf
-# Container files run on Linux.
 deploy/docker/** text eol=lf

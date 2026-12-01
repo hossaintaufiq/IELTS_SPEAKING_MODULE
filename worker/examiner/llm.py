@@ -1,4 +1,4 @@
-"""Ask the local LLM (vLLM, OpenAI-compatible) for one JSON reply. No external API is ever called."""
+"""Gets a JSON reply from the local LLM."""
 from __future__ import annotations
 
 import json
@@ -10,13 +10,11 @@ BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:8000/v1")
 MODEL = os.getenv("LLM_MODEL", "Qwen/Qwen2.5-7B-Instruct-AWQ")
 
 
-last_error = ""        # why the most recent call returned None (shown in the run log next to a fallback question)
+last_error = ""
 
 
 async def generate_json(system: str, prompt: str, timeout: float = 10.0) -> dict | None:
-    """Return the parsed JSON object, or None on any failure (the caller falls back to the bank).
-
-    A quick failure (bad JSON, an HTTP error) is retried once; a timeout is not, because the conversation cannot wait twice."""
+    """Return the reply, or None on failure; timeouts are not retried."""
     global last_error
     body = {
         "model": MODEL,
