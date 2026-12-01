@@ -48,6 +48,10 @@ Worst case: 30 + 340 + 235 + 340 + 10 s, which fits the cap.
 - Part 3 closes when its target time (305 s) is reached **and** at least 3 questions have been asked, or at the maximum (340 s), or at the 16-minute cap, or when there is nothing fresh left to ask.
 - If time is up and the candidate stays silent, the examiner closes after a further 25 s.
 
+### Seasonal topics
+
+Topics and cue cards marked with a season are used only in these months: summer March to June, monsoon June to September, winter November to February (`SEASON_MONTHS` in `worker/examiner/rules.py`). The months are a first choice and need confirmation by the academic team.
+
 ## 2. What the examiner says: the fixed script
 
 The examiner is **Alex Morgan**, speaking British English. These lines are never written by the LLM (source: `SCRIPT` in `rules.py`, from the company's `brief.ts`, plus the lines written for pacing and endings).

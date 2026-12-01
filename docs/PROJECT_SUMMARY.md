@@ -27,7 +27,8 @@ progress logs, test reports, plans and experiments that were removed in the prod
 
 ## 3. Known issues and open risks
 
-Software bugs are listed in [`BUGS.md`](BUGS.md); fix its critical ones before any student uses the service. The wider issues and risks:
+Software bugs are listed in [`BUGS.md`](BUGS.md): no critical ones are open, but the fixes have not been tried with a real student. The wider
+issues and risks:
 
 | Issue | Detail |
 |---|---|
