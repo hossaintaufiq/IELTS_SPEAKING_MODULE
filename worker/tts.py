@@ -13,7 +13,7 @@ from pipecat.services.kokoro.tts import KokoroTTSService
 SPEED = float(os.getenv("EXAMINER_SPEED", "0.95"))
 SPEED_JITTER = float(os.getenv("EXAMINER_SPEED_JITTER", "0.02"))
 # The voice model keeps GPU memory for every sentence generated at the same moment, so only a few run at once
-VOICE_SLOTS = asyncio.Semaphore(max(1, int(os.getenv("KOKORO_MAX_CONCURRENT", "2"))))
+VOICE_SLOTS = asyncio.Semaphore(max(1, int(os.getenv("KOKORO_MAX_CONCURRENT", "4"))))
 
 
 class ExamKokoroTTSService(KokoroTTSService):

@@ -6,7 +6,7 @@ import numpy as np
 import worker.tts as tts
 
 
-def test_only_two_sentences_are_generated_at_once():
+def test_only_four_sentences_are_generated_at_once():
     running, most = [0], [0]
 
     class Model:
@@ -36,4 +36,4 @@ def test_only_two_sentences_are_generated_at_once():
         return await asyncio.gather(*[speak() for _ in range(8)])
 
     results = asyncio.run(go())
-    assert most[0] == 2 and all(len(frames) == 1 and type(frames[0]).__name__ == "TTSAudioRawFrame" for frames in results)
+    assert most[0] == 4 and all(len(frames) == 1 and type(frames[0]).__name__ == "TTSAudioRawFrame" for frames in results)
