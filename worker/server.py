@@ -203,13 +203,9 @@ def list_runs(request: Request):
     """Saved runs, newest first."""
     if (denied := _monitor_guard(request)) is not None:
         return denied
-    files = sorted(sess.RUNS.glob("run_*.json"), reverse=True)[:40] if sess.RUNS.exists() else []
-    def device(f: Path) -> str:
-        try:
-            return json.loads(f.read_text(encoding="utf-8")).get("device", "")
-        except Exception:
-            return ""
-    return [{"name": f.stem, "kb": round(f.stat().st_size / 1024), "saved": f.stat().st_mtime, "device": device(f)} for f in files]
+    runs, _ = mon.recent_runs(sess.RUNS)  # the same tests the monitor lists
+    found = [(sess.RUNS / f"{r['run']}.json", r["device"]) for r in runs]
+    return [{"name": f.stem, "kb": round(f.stat().st_size / 1024), "saved": f.stat().st_mtime, "device": device} for f, device in found]
 
 
 @app.get("/api/runs/{name}")
