@@ -1,9 +1,4 @@
-"""Kokoro with a controllable speaking rate.
-
-Pipecat's Kokoro service hard-codes speed=1.0. Learners from Bangladesh follow a slightly slower,
-clearly articulated examiner more easily (the TTS decision doc settles on 0.95), and a tiny
-per-line variation stops every sentence sounding stamped from the same mould.
-"""
+"""Kokoro voice with an adjustable speaking speed."""
 from __future__ import annotations
 
 import os

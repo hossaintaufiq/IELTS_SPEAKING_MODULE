@@ -1,16 +1,4 @@
-"""Looks at the service from the outside, the way ieltsup's browsers and server will, and says whether the public address is fit to hand over.
-
-    python -m eval.check_public --base https://speaking-staging.example.org --origin https://ieltsup.org --api-key $KEY
-
-It checks, in this order: the address is https with a good certificate; /health answers and the service is ready; every internal page and
-route (test bench, monitor, run log, server log, API docs, the bench microphone socket) does NOT exist on this address; the service API
-refuses a missing or wrong key; a listed website can read /health and an unlisted one cannot; the key-protected calls send no CORS headers;
-responses carry the security headers and are not cacheable; and, with --api-key, a real browser round trip: a token is minted, the socket
-opens with it (sent with the page's Origin), the token works once, and a wrong website is refused.
-
-With --api-key it opens two test sockets and closes them at once without starting a test: no examiner speaks, nothing is saved.
-Exit code 0 when nothing failed (warnings are allowed), 1 otherwise. Needs: httpx, websockets.
-"""
+"""Checks from outside that the public address is safe and working."""
 from __future__ import annotations
 
 import argparse
@@ -32,7 +20,7 @@ CERT_WARN_DAYS = 14
 @dataclass
 class Result:
     name: str
-    status: str            # PASS | FAIL | WARN | SKIP
+    status: str
     detail: str = ""
 
 
@@ -60,7 +48,6 @@ class Report:
 
 
 def certificate_days_left(host: str, port: int, timeout: float = 8.0) -> int:
-    """Days until the certificate expires, checked with the system's trusted roots (raises ssl.SSLError when it is not trusted)."""
     context = ssl.create_default_context()
     with socket.create_connection((host, port), timeout=timeout) as raw, context.wrap_socket(raw, server_hostname=host) as tls:
         expires = ssl.cert_time_to_seconds(tls.getpeercert()["notAfter"])
@@ -72,7 +59,6 @@ def ws_url(base: str, path: str) -> str:
 
 
 async def socket_outcome(url: str, *, origin: str | None = None, headers: dict | None = None, wait: float = 10.0) -> tuple[str, dict | None]:
-    """('refused', None) when the upgrade is refused; ('open', first message) when it opens; ('error', {...}) on anything else."""
     import websockets
 
     try:
@@ -86,7 +72,7 @@ async def socket_outcome(url: str, *, origin: str | None = None, headers: dict |
         return "refused", None
     except websockets.exceptions.ConnectionClosed as e:
         return "closed", {"code": e.rcvd.code if e.rcvd else None}
-    except Exception as e:                                          # DNS, TLS, timeout ...
+    except Exception as e:
         return "error", {"error": f"{type(e).__name__}: {e}"[:160]}
 
 
@@ -101,14 +87,14 @@ def run(base: str, *, origin: str | None, api_key: str, allow_http: bool, timeou
         return report
     secure = parsed.scheme == "https"
 
-    # 1. https and the certificate
+    # 1. Certificate
     if secure:
         try:
             days = certificate_days_left(parsed.hostname, parsed.port or 443)
             report.add("https certificate", "PASS" if days >= CERT_WARN_DAYS else "WARN", f"trusted, {days} days left")
         except Exception as e:
             report.add("https certificate", "FAIL", f"{type(e).__name__}: {e}"[:160])
-            return report                                           # nothing else can be trusted over a broken connection
+            return report
     else:
         report.add("https certificate", "WARN" if allow_http else "FAIL", "the address is plain http" + ("" if allow_http else " (--allow-http for a local check)"))
 
@@ -121,7 +107,7 @@ def run(base: str, *, origin: str | None, api_key: str, allow_http: bool, timeou
             report.add(f"GET {path}", "FAIL", f"{type(e).__name__}: {e}"[:160])
             return None
 
-    # 2. health
+    # 2. Health
     health = get("/health")
     if health is None:
         return report
@@ -130,7 +116,7 @@ def run(base: str, *, origin: str | None, api_key: str, allow_http: bool, timeou
     report.add("service ready", "PASS" if body.get("ready") else "WARN", "models loaded" if body.get("ready") else "ready is false: models still loading")
     report.add("taking tests", "PASS" if body.get("accepting") else "WARN", "accepting" if body.get("accepting") else f"busy_reason={body.get('busy_reason')!r}")
 
-    # 3. the internal pages do not exist here
+    # 3. Internal pages hidden
     leaked = []
     for path in PRIVATE_PATHS:
         r = get(path)
@@ -140,7 +126,7 @@ def run(base: str, *, origin: str | None, api_key: str, allow_http: bool, timeou
     outcome, _ = asyncio.run(socket_outcome(ws_url(base, "/ws?device=check"), origin=origin))
     report.check("bench socket /ws closed", outcome == "refused", f"outcome: {outcome}" + ("" if outcome == "refused" else " (the test bench microphone socket must not be public)"))
 
-    # 4. the service API wants a key
+    # 4. API key required
     no_key = client.post("/v1/tokens", json={"external_user_id": "check"})
     bad_key = client.post("/v1/tokens", json={"external_user_id": "check"}, headers={"Authorization": "Bearer wrong-key"})
     report.check("POST /v1/tokens without key", no_key.status_code == 401, f"HTTP {no_key.status_code}")
@@ -150,7 +136,7 @@ def run(base: str, *, origin: str | None, api_key: str, allow_http: bool, timeou
     no_key_socket, _ = asyncio.run(socket_outcome(ws_url(base, "/v1/session?external_user_id=check"), origin=origin))
     report.check("socket without key or token", no_key_socket == "refused", f"outcome: {no_key_socket}")
 
-    # 5. which websites may read the answers
+    # 5. Website access
     if origin:
         ok = get("/health", headers={"origin": origin})
         report.check("listed website can read /health", ok is not None and ok.headers.get("access-control-allow-origin") == origin,
@@ -164,13 +150,13 @@ def run(base: str, *, origin: str | None, api_key: str, allow_http: bool, timeou
     evil = get("/health", headers={"origin": EVIL_ORIGIN})
     report.check("unlisted website cannot read /health", evil is not None and "access-control-allow-origin" not in evil.headers, EVIL_ORIGIN)
 
-    # 6. headers
+    # 6. Security headers
     missing = [h for h in ("x-content-type-options", "referrer-policy", "cache-control") if h not in health.headers]
     if secure and "strict-transport-security" not in health.headers:
         missing.append("strict-transport-security")
     report.check("security headers", not missing and "no-store" in health.headers.get("cache-control", ""), ("missing: " + ", ".join(missing)) if missing else "present, not cacheable")
 
-    # 7. a real browser round trip
+    # 7. Browser round trip
     if not api_key:
         report.add("browser round trip", "SKIP", "give --api-key to mint a token and open a socket")
         return report

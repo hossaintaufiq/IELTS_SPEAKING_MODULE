@@ -1,27 +1,20 @@
-"""Test server: serves the web UI and runs one live speaking test per WebSocket.
-
-    python -m worker.server            # real pipeline (needs the GPU box: whisper, kokoro, vLLM)
-    MOCK=1 python -m worker.server     # no models: fake examiner, to test the UI and protocol
-
-Two ports (worker/public.py): the public one (HOST:PORT, default 8080) serves only /v1 and /health; the internal one
-(INTERNAL_HOST:INTERNAL_PORT, loopback, default 8081) serves everything, including the test bench page, /ws, the monitor and the logs.
-Open http://localhost:8081 (on the GPU box use an SSH port forward to 8081, see deploy/vast/RUNBOOK.md).
-SINGLE_PORT=1 serves everything on PORT as before (local development only: it makes the bench and monitor reachable wherever /v1 is).
-The bench is a quality-testing tool: one test per connection, no per-student auth.
-"""
+"""Web server: the API, the test page and the monitor. MOCK=1 runs without models."""
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import math
 import os
 import re
 import struct
+import threading
 from pathlib import Path
+from urllib.parse import parse_qs
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from worker import caption_budget
@@ -35,8 +28,8 @@ from worker import tokens
 from worker.session import ExamSession
 
 log = logging.getLogger("speaking.server")
-READY = {"done": False, "error": ""}      # the models have been loaded (the first minutes after a start); MOCK has none to load
-mon.install_failure_log()                 # warnings and errors of the service, kept in memory for the monitoring page
+READY = {"done": False, "error": ""}
+mon.install_failure_log()
 WEB = Path(__file__).resolve().parent.parent / "web"
 MOCK = os.getenv("MOCK") == "1"
 
@@ -44,20 +37,14 @@ MOCK = os.getenv("MOCK") == "1"
 app = FastAPI(title="Speaking test bench")
 
 
-# ---- access code ---------------------------------------------------------------------------------------------
-# A public link (Cloudflare Tunnel) must not be usable by whoever finds it: every test uses the shared GPU. Set ACCESS_CODE and open
-# the page once as /?key=<code>; the browser then keeps a cookie, which the page, the logs and the microphone connection all carry.
-# Not set (the default, and on a private SSH tunnel): no check at all.
+# Access code for the test pages (ACCESS_CODE)
 ACCESS = {"code": os.getenv("ACCESS_CODE", "")}
 COOKIE = "access"
-MONITOR_PATHS = ("/api/live", "/api/runs", "/api/serverlog/")      # transcripts and logs: only with MONITOR_KEY, see _monitor_guard
+MONITOR_PATHS = ("/api/live", "/api/runs", "/api/serverlog/")
 
 
 def _code_from(scope) -> tuple[bool, bool]:
-    """(allowed, came_from_the_link): the code in ?key= or in the cookie."""
-    from urllib.parse import parse_qs
-    import hmac
-
+    """Return (allowed, code came from the link)."""
     want = ACCESS["code"]
     key = (parse_qs(scope.get("query_string", b"").decode("latin-1")).get("key") or [""])[0]
     if key and hmac.compare_digest(key, want):
@@ -76,15 +63,14 @@ class AccessCodeMiddleware:
 
     async def __call__(self, scope, receive, send):
         path = scope.get("path", "")
-        # /v1 is the service API: the caller is a server, not a browser, and proves itself with its own API key (worker/service_api.py).
-        # The monitoring page and the data behind it (/api/monitor, runs, live view, server log) have their own key (MONITOR_KEY).
+        # /v1 and the monitor use their own keys.
         if (scope["type"] not in ("http", "websocket") or not ACCESS["code"] or path in ("/health", "/monitor", "/api/monitor")
                 or path.startswith(MONITOR_PATHS) or path.startswith("/v1/")):
             return await self.inner(scope, receive, send)
         ok, from_link = _code_from(scope)
         if not ok:
             if scope["type"] == "websocket":
-                await receive()                                  # the connect message
+                await receive()
                 return await send({"type": "websocket.close", "code": 1008, "reason": "Access code needed"})
             body = b"Access code needed. Open the link you were given (it ends in ?key=...)."
             await send({"type": "http.response.start", "status": 401, "headers": [(b"content-type", b"text/plain"), (b"content-length", str(len(body)).encode())]})
@@ -105,13 +91,12 @@ if not MOCK:
     from worker import warm
 
     try:
-        warm.install()      # share one loaded Whisper/Kokoro between sessions (must precede pipecat's kokoro import)
-    except Exception:       # e.g. a dev PC without the model libraries: the cache is best-effort
+        warm.install()  # must run before pipecat's Kokoro import
+    except Exception:
         log.warning("model cache not installed; sessions will load models themselves")
 
     @app.on_event("startup")
     async def _require_keys():
-        # A real service without keys is either closed (no one can use it) or, worse, readable by anyone who finds the address.
         if MOCK:
             return
         try:
@@ -128,23 +113,23 @@ if not MOCK:
     WATCH: dict = {}
 
     async def _watch_gpu():
-        """Every few seconds: read the GPU for the admission guard, and restart the service if memory is not given back (load_guard.py)."""
+        """Watch GPU memory and restart if it is not freed."""
         while True:
             await asyncio.sleep(load_guard._float("GPU_POLL_S", 5))
             try:
                 reading = await asyncio.to_thread(load_guard.read_gpu_memory)
                 if GUARD.watch_step(running_tests(), reading, ready=is_ready()) == "recycle":
                     logging.shutdown()
-                    os._exit(load_guard.RESTART_EXIT_CODE)       # no test is running (watch_step checked); the start script starts it again
+                    os._exit(load_guard.RESTART_EXIT_CODE)
             except Exception:
                 log.exception("GPU watcher failed; it will try again")
 
     @app.on_event("startup")
     async def _start_gpu_watcher():
-        WATCH["task"] = asyncio.create_task(_watch_gpu())         # kept in WATCH so it is not garbage collected
+        WATCH["task"] = asyncio.create_task(_watch_gpu())
 
     async def _delete_old_tests():
-        """Saved tests older than RETENTION_DAYS are deleted, at start and then every hour (worker/retention.py)."""
+        """Delete old tests every hour."""
         while True:
             try:
                 deleted = await asyncio.to_thread(retention.purge, sess.RUNS, retention.retention_days())
@@ -160,21 +145,18 @@ if not MOCK:
 
     @app.on_event("startup")
     async def _preload_models():
-        import asyncio
-        import threading
-
         def work():
             try:
                 warm.preload()
-                from worker.examiner.llm import generate_json        # the first request to vLLM is the slowest one
+                from worker.examiner.llm import generate_json
                 asyncio.run(generate_json("Reply as JSON.", 'Reply with {"ok": true}.', timeout=60))
-                # Before READY is set, so before any test is accepted: the "clean" memory level the restart rule compares with.
+                # Record the baseline before accepting tests.
                 GUARD.record_baseline(load_guard.read_gpu_memory())
             except Exception as e:
                 log.exception("model preload failed; sessions will load models on demand")
                 READY["error"] = f"{type(e).__name__}: {e}"[:200]
             finally:
-                READY["done"] = True       # finished, one way or the other; is_ready() is false when it failed (the error shows in /health)
+                READY["done"] = True
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -184,25 +166,25 @@ def index():
     return FileResponse(WEB / "index.html")
 
 
-LIVE: dict = {"session": None}           # the newest test (in progress or the last one): what the logs window shows by default
-SESSIONS: dict[str, ExamSession] = {}    # every connected test, by id: several devices can take a test at the same time
-GUARD = load_guard.GUARD                       # refuses a new test before the GPU is in trouble (worker/load_guard.py)
-MAX_SESSIONS = load_guard.safe_max_sessions(int(os.getenv("MAX_SESSIONS", "6")))   # one GPU serves only so many tests at once; the next device is told to wait
+LIVE: dict = {"session": None}
+SESSIONS: dict[str, ExamSession] = {}
+GUARD = load_guard.GUARD
+MAX_SESSIONS = load_guard.safe_max_sessions(int(os.getenv("MAX_SESSIONS", "6")))
 
 
 @app.get("/logs")
 def logs_page():
-    return RedirectResponse("/monitor#runlog")      # the run log lives in the monitoring page
+    return RedirectResponse("/monitor#runlog")
 
 
 @app.get("/api/live")
 def live_run(request: Request, id: str = ""):
-    """Events of one test (default: the newest), for the logs window's live view, and the list of all connected tests."""
+    """Live events of one test or all tests."""
     if (denied := _monitor_guard(request)) is not None:
         return denied
     listing = [{"id": k, "device": v.device, "phase": v.phase, "started": v.started, "active": v.started and v.phase != "done"}
                for k, v in SESSIONS.items()]
-    if id == "all":                                   # every connected device in one timeline, oldest first
+    if id == "all":
         merged = [{**e, "dev": v.device or k[:4]} for k, v in SESSIONS.items() for e in v.log]
         merged.sort(key=lambda e: e.get("at", 0))
         return {"active": any(x["active"] for x in listing), "started": bool(listing), "phase": "", "events": merged, "sessions": listing}
@@ -218,7 +200,7 @@ RUN_NAME = re.compile(r"^run_\d{8}_\d{6}(?:_\d{1,8})?$")
 
 @app.get("/api/runs")
 def list_runs(request: Request):
-    """Saved test runs, newest first (the page's Run log can open any of them)."""
+    """Saved runs, newest first."""
     if (denied := _monitor_guard(request)) is not None:
         return denied
     files = sorted(sess.RUNS.glob("run_*.json"), reverse=True)[:40] if sess.RUNS.exists() else []
@@ -234,7 +216,7 @@ def list_runs(request: Request):
 def get_run(name: str, request: Request):
     if (denied := _monitor_guard(request)) is not None:
         return denied
-    if not RUN_NAME.match(name):                  # the name becomes a file name: nothing else is accepted
+    if not RUN_NAME.match(name):  # the name becomes a file name
         raise HTTPException(404, "no such run")
     path = sess.RUNS / f"{name}.json"
     if not path.exists():
@@ -242,14 +224,14 @@ def get_run(name: str, request: Request):
     return JSONResponse(json.loads(path.read_text(encoding="utf-8")))
 
 
-LOG_DIR = Path(os.getenv("LOG_DIR", "/root/work"))          # where setup_instance.sh writes web.log, vllm.log, setup.log
+LOG_DIR = Path(os.getenv("LOG_DIR", "/root/work"))
 LOG_NAMES = {"web": "web.log", "vllm": "vllm.log", "setup": "setup.log"}
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
 @app.get("/api/serverlog/{name}")
 def server_log(request: Request, name: str, lines: int = 300, q: str = "", hide_debug: bool = True):
-    """The tail of a server log (web = this server, vllm = the LLM, setup = installation), for the page's Server log tab."""
+    """Last lines of a server log."""
     if (denied := _monitor_guard(request)) is not None:
         return denied
     if name not in LOG_NAMES:
@@ -257,7 +239,7 @@ def server_log(request: Request, name: str, lines: int = 300, q: str = "", hide_
     path = LOG_DIR / LOG_NAMES[name]
     if not path.exists():
         return {"name": name, "path": str(path), "exists": False, "lines": []}
-    with open(path, "rb") as f:                              # only the end of the file: logs grow large
+    with open(path, "rb") as f:
         f.seek(0, 2)
         f.seek(max(0, f.tell() - 600_000))
         text = f.read().decode("utf-8", "replace")
@@ -283,14 +265,13 @@ def health(request: Request):
     decision = GUARD.accepting(running, MAX_SESSIONS)
     body = {"ok": True, "tests_running": running, "max_tests": MAX_SESSIONS, "version": svc.API_VERSION, "ready": is_ready(),
             "accepting": is_ready() and decision.ok, "busy_reason": decision.reason}
-    if not request.scope.get(public.PUBLIC_MARK):          # the outside gets no internals: an error text can name paths, models or hosts
+    if not request.scope.get(public.PUBLIC_MARK):  # no internal details in public
         body.update(mock=MOCK, models_error=READY["error"])
     return body
 
 
 async def _serve(websocket: WebSocket, session: ExamSession, *, service: bool = False) -> None:
-    """Run one test on an accepted socket and, whatever happens, forget it and save what it recorded.
-    `service`: the contract's `test` message first, and a failure is reported as an `error` message instead of just ending the socket."""
+    """Run one test, then save and forget it."""
     LIVE["session"] = session
     SESSIONS[session.test_id] = session
     try:
@@ -324,18 +305,17 @@ async def ws_endpoint(websocket: WebSocket):
     await websocket.accept()
     decision = GUARD.admit(running_tests(), MAX_SESSIONS)
     if not decision.ok:
-        # the GPU is shared: a test that cannot get its share would stutter for everyone, so it waits instead
         await websocket.close(code=1013, reason=decision.message)
         return
     session = ExamSession(send=websocket.send_json)
-    session.device = (websocket.query_params.get("device") or "")[:40]     # optional label: open the page with ?device=Laptop
+    session.device = (websocket.query_params.get("device") or "")[:40]
     await _serve(websocket, session)
 
 
-# ---- service API (docs/API_CONTRACT_V1.md): one WebSocket per test, API key, results -------------------------------------
+# Service API (docs/API_CONTRACT_V1.md)
 @app.post("/v1/tokens")
 async def v1_tokens(request: Request):
-    """ieltsup's server asks for a short-lived token for one candidate and gives it to that candidate's browser (worker/tokens.py)."""
+    """Give ieltsup a one-use token for a student."""
     if (denied := _guard(request)) is not None:
         return denied
     if tokens.secret() is None:
@@ -359,32 +339,32 @@ REFUSALS = {"token_invalid": "The token is not valid; ask for a new one", "token
 
 
 async def _tell_and_close(websocket: WebSocket, code: str) -> None:
-    """The reason as an error message (the browser can ask its server for a new token, or the developer sees the cause), then close 1008."""
+    """Send the reason and close."""
     await websocket.send_json({"type": "error", "code": code, "message": REFUSALS[code]})
     await websocket.close(code=1008)
 
 
 async def _refuse(websocket: WebSocket, code: str) -> None:
-    """For a socket not yet accepted: accept it only to say why. Nothing is started."""
+    """Accept only to refuse."""
     await websocket.accept()
     await _tell_and_close(websocket, code)
 
 
 @app.websocket("/v1/session")
 async def v1_session(websocket: WebSocket):
-    """One test. The caller proves itself with an API key (server to server) or, from a browser, with a token from POST /v1/tokens."""
+    """One live test, by API key or browser token."""
     params = websocket.query_params
     claims = None
-    if not public.origin_allowed(websocket.headers.get("origin")):      # a browser on a website we were not told about (see ALLOWED_ORIGINS)
+    if not public.origin_allowed(websocket.headers.get("origin")):
         return await _refuse(websocket, "origin_not_allowed")
-    if params.get("token") is not None:           # a browser: who it is and its hour come from the token, never from the URL
+    if params.get("token") is not None:
         try:
             claims = tokens.verify(params["token"])
         except tokens.TokenError as e:
             return await _refuse(websocket, e.code)
         external, hour = claims.external_user_id, claims.hour
     else:
-        # A refusal before accept() reaches the caller as an HTTP 403 on the upgrade request (the socket never opens).
+        # Closing before accept() returns HTTP 403.
         if svc.check_bearer(websocket.headers.get("authorization")) != "ok":
             await websocket.close(code=1008)
             return
@@ -402,7 +382,7 @@ async def v1_session(websocket: WebSocket):
     if not decision.ok:
         await websocket.close(code=1013, reason=decision.message)
         return
-    # Spent only now, so a refusal above (starting, full) lets the same token try again. One token opens one test.
+    # Use the token only now, so a refused one can retry.
     if claims is not None and not tokens.USED.consume(claims):
         await _tell_and_close(websocket, "token_used")
         return
@@ -413,7 +393,7 @@ async def v1_session(websocket: WebSocket):
 
 
 def _guard(request: Request):
-    """The error response when the request is not allowed (bad or missing key), else None."""
+    """Error response for a bad API key."""
     return svc.auth_error(svc.check_bearer(request.headers.get("authorization")))
 
 
@@ -455,15 +435,12 @@ def v1_audio(test_id: str, request: Request):
     return FileResponse(wav, media_type="audio/wav")
 
 
-# ---- monitoring page: the service as a whole (worker/monitor.py) ------------------------------------------------------
+# Monitoring page
 MONITOR_COOKIE = "monitor"
 
 
 def _monitor_verdict(request: Request, *, from_link_ok: bool = False) -> tuple[str, bool]:
-    """('ok' | 'no_key' | 'bad', came_from_the_link). Key: `Authorization: Bearer`, the cookie, or (page only) ?key= which sets the cookie.
-    With no MONITOR_KEY the page stays closed, except in mock mode (no real tests, nothing to protect)."""
-    import hmac
-
+    """Check the monitor key; closed if none is set (except mock)."""
     want = os.getenv("MONITOR_KEY", "")
     if not want:
         return ("ok", False) if MOCK else ("no_key", False)
@@ -479,15 +456,13 @@ def _monitor_verdict(request: Request, *, from_link_ok: bool = False) -> tuple[s
 
 
 def _monitor_denied(verdict: str):
-    from fastapi.responses import PlainTextResponse
-
     if verdict == "no_key":
         return PlainTextResponse("The monitoring page is closed: set MONITOR_KEY on the server.", status_code=503)
     return PlainTextResponse("Monitor key needed. Open /monitor?key=<your key> once.", status_code=401, headers={"WWW-Authenticate": "Bearer"})
 
 
 def _monitor_guard(request: Request):
-    """The refusal for a request to a monitoring data route (key in `Authorization: Bearer` or the cookie), or None when allowed."""
+    """Refusal for monitor data, or None."""
     verdict, _ = _monitor_verdict(request)
     return None if verdict == "ok" else _monitor_denied(verdict)
 
@@ -517,13 +492,13 @@ async def run_real(websocket: WebSocket, session: ExamSession):
 
     from worker.pipeline import WorkerConfig, build_task
 
-    session.await_audio = True          # end the test only after the examiner's goodbye has been spoken
+    session.await_audio = True
     task = build_task(websocket, WorkerConfig(), session)
     await PipelineRunner(handle_sigint=False).run(task)
 
 
 async def run_mock(websocket: WebSocket, session: ExamSession):
-    """No models: records control messages, answers each one with a beep, so the UI can be tested."""
+    """Fake examiner that beeps, for testing screens."""
 
     class FakeTask:
         async def queue_frames(self, frames):
@@ -537,7 +512,7 @@ async def run_mock(websocket: WebSocket, session: ExamSession):
         if msg.get("text"):
             await session.handle_control(json.loads(msg["text"]))
         elif msg.get("bytes"):
-            session.note_audio(msg["bytes"])    # mic audio is counted but not transcribed in mock mode
+            session.note_audio(msg["bytes"])
 
 
 def beep(ms: int = 300, hz: int = 660, rate: int = 24000) -> bytes:
@@ -548,11 +523,8 @@ def beep(ms: int = 300, hz: int = 660, rate: int = 24000) -> bytes:
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 if __name__ == "__main__":
-    import uvicorn
-
     logging.basicConfig(level=logging.INFO)
     host, port = os.getenv("HOST", "127.0.0.1"), int(os.getenv("PORT", "8080"))
-    from worker import public
 
     if os.getenv("SINGLE_PORT") == "1":
         public.serve_single(app, host=host, port=port)

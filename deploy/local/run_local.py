@@ -1,16 +1,4 @@
-"""Run the speaking service on this PC, for local testing with the ieltsup apps.
-
-    .venv/Scripts/python.exe deploy/local/run_local.py voice     real voice on the CPU: Whisper base.en + Kokoro, bank questions
-    .venv/Scripts/python.exe deploy/local/run_local.py mock      no models: the examiner "speaks" beeps, to test screens and messages
-
-Listens on http://localhost:8080 (public: /v1, /health) and http://localhost:8081 (internal: test bench, monitor, logs).
-Keys are created once in deploy/local/.env (never committed). Put SERVICE_API_KEYS from there into ieltsup's
-services/examCoreAPI/.env as LOCAL_AI_API_KEY.
-
-This is for trying the flow, not for measuring quality or speed: that needs the GPU box (deploy/vast/RUNBOOK.md).
-Without a language model the examiner asks questions from the question bank instead of building them on the answers. To use one,
-set LLM_BASE_URL (an OpenAI-compatible address) and LLM_MODEL before starting.
-"""
+"""Run the service on this PC: python deploy/local/run_local.py [voice|mock]"""
 from __future__ import annotations
 
 import os
@@ -25,7 +13,7 @@ NAMES = ("SERVICE_API_KEYS", "MONITOR_KEY", "TOKEN_SECRET")
 
 
 def load_keys() -> dict[str, str]:
-    """The keys from deploy/local/.env, creating any that are missing."""
+    """Read the local keys, creating missing ones."""
     found: dict[str, str] = {}
     if KEYS.exists():
         for line in KEYS.read_text(encoding="utf-8").splitlines():
@@ -48,10 +36,10 @@ def voice_settings() -> dict[str, str]:
             raise SystemExit(f"missing {path}: download the Kokoro model files first (see deploy/vast/setup_instance.sh)")
     return {
         "WHISPER_DEVICE": "cpu", "WHISPER_COMPUTE": "int8", "WHISPER_MODEL": "base.en",
-        "CAPTIONS": "off",                                        # live captions cost a second model
+        "CAPTIONS": "off",
         "KOKORO_MODEL": str(kokoro), "KOKORO_VOICES": str(voices),
-        "LLM_BASE_URL": "http://127.0.0.1:1/v1",                  # nothing listens here: the examiner uses the question bank at once
-        "SLOW_P95_S": "300",                                      # a CPU is slow: do not refuse the next test because of it
+        "LLM_BASE_URL": "http://127.0.0.1:1/v1",  # no LLM: use the question bank
+        "SLOW_P95_S": "300",
     }
 
 
@@ -67,7 +55,7 @@ def main() -> None:
         os.environ.pop("MOCK", None)
         settings.update(voice_settings())
     for name, value in settings.items():
-        os.environ.setdefault(name, value)                        # anything already set in the shell wins
+        os.environ.setdefault(name, value)  # shell settings win
     os.chdir(ROOT)
     sys.path.insert(0, str(ROOT))
     sys.argv = ["worker.server"]

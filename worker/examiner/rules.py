@@ -1,12 +1,4 @@
-"""The company's examiner rule set, ported from TypeScript.
-
-Sources (ieltsup/services/examCoreAPI/experimental):
-  - stepfun/lib/speaking/brief.ts        exam timings and the SCRIPT of fixed examiner lines
-  - deepgram/lib/speaking/examiner.ts    the question engine: prompt, modes, validation, fallbacks
-  - deepgram/lib/speaking/test-plan.ts   what a test contains (simplified: random choice, no database)
-
-Wording is kept as in the originals. Only the language changed (TypeScript -> Python).
-"""
+"""Examiner script, question rules and LLM prompts (ported from ieltsup)."""
 from __future__ import annotations
 
 import json
@@ -17,25 +9,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Awaitable, Callable
 
+from worker.examiner.answered import _stem, already_answered, content_words
+from worker.examiner.speech import is_repeat_request
+from worker.examiner.vocab import unverified_echoes
+
 BANK_PATH = Path(__file__).resolve().parent.parent.parent / "question_bank" / "ielts_bank.json"
 
 EXAMINER = "Alex Morgan"
 
-# brief.ts SPEAKING_EXAM (seconds)
-TIMING = {
-    "part1": {"min": 240, "max": 300, "max_answer": 45},
-    "part2": {"prepare": 60, "speak": 120},
-    "part3": {"min": 240, "max": 300, "max_answer": 90},
-}
-
-PART1_OPENERS = ["what you do", "where you live", "your hometown"]
+# Timings in seconds
+TIMING = {"part2": {"prepare": 60, "speak": 120}}
 
 
 def time_of_day(hour: int) -> str:
     return "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
 
 
-# brief.ts SCRIPT
+# Fixed examiner lines
 SCRIPT = {
     "greeting": lambda examiner, tod: f"Good {tod}. My name is {examiner} and I'm your examiner today. Can you tell me your full name, please?",
     "callName": "Thank you. And what can I call you?",
@@ -47,30 +37,21 @@ SCRIPT = {
     "part2Topic": "Here is your topic. I'd like you to",
     "part2Start": ("All right? Remember you have one to two minutes for this, so don't worry if I stop you. I'll tell you when the "
                    "time is up. Can you start speaking now, please?"),
-    "startNow": "Can you start speaking now, please?",
-    # Part 2 silence handling (requested by the tester; built from the company's own phrases)
     "part2Prompt": "Can you tell me about the topic you have been given?",
-    "part2Remind": "Remember, you have one to two minutes for this. Can you start speaking now, please?",
-    # the reminder after the first prompt: say there is still time (never repeats "start speaking now" to someone who has started)
     "part2Time": "You still have time, so please take a moment and tell me about the topic.",
     "part2TimeMore": "You still have time, so please tell me a little more about it.",
-    # an answer that runs far too long is ended politely and the next question is asked
     "moveOn": "Okay, thank you. Let's move on to the next question.",
     "part2Skip": "That's all right. Let's move on.",
     "part2Stop": "Thank you.",
-    # the two minutes are over (the candidate was still speaking, or used the whole time): a professional examiner says so
     "part2TimeUp": "Thank you, your time is up.",
     "part2TimeUpCut": "I'm sorry to stop you, but your time is up. Thank you.",
     "part2MoveOn": "Now let's move on.",
     "part3Intro": lambda subject: f"We've been talking about {subject}, and I'd like to discuss with you one or two more general questions related to this.",
     "part3First": "Let's consider first of all",
     "closing": "Thank you. That is the end of the speaking test.",
-    # reminder that this is a test (requested by the tester)
     "offTopic": "This is an IELTS speaking test, so let's carry on.",
-    # the second irrelevant question gets this warning too; the third ends the test
     "offTopicWarn": "If you ask another question that is not part of the test, I will have to end the test.",
     "offTopicEnd": "I'm sorry, but we have to end the speaking test here. Thank you.",
-    # the candidate asked to stop
     "finishAsk": "Do you want to finish the speaking test, or would you like to continue?",
     "finishUnclear": "Sorry, please say \"finish\" if you want to end the test, or \"continue\" if you want to carry on.",
     "finishContinue": "All right, let's continue.",
@@ -79,7 +60,7 @@ SCRIPT = {
     "finishDone": "All right. Thank you. That is the end of the speaking test.",
 }
 
-# examiner.ts SYSTEM (verbatim)
+# Prompts
 SYSTEM = """You are a certified IELTS Speaking examiner conducting a real test.
 Speak exactly as a real examiner does: brief, neutral and polite, in British English.
 Rules:
@@ -122,8 +103,8 @@ MAX_LINE_LENGTH = 300
 MAX_WORDS = {1: 30, 3: 30}
 EARLIER_ANSWERS = 4
 MAX_FACTS = 40
-AI_NEW_QUESTION_SHARE = float(os.getenv("AI_NEW_QUESTION_SHARE", "0.7"))   # share of Part 1 turns where the LLM writes its own follow-up
-PERSONAL_MIN_WORDS = int(os.getenv("PERSONAL_MIN_WORDS", "6"))            # shorter answers always use the bank (company rule)
+AI_NEW_QUESTION_SHARE = float(os.getenv("AI_NEW_QUESTION_SHARE", "0.7"))  # share of Part 1 questions the LLM writes
+PERSONAL_MIN_WORDS = int(os.getenv("PERSONAL_MIN_WORDS", "6"))  # shorter answers use the bank
 
 PART3_ANGLES = [
     "compare the past with the present (how things have changed and why)",
@@ -150,37 +131,33 @@ PRAISE = re.compile(
 
 @dataclass
 class NextQuestionInput:
-    part: int                       # 1 or 3
+    part: int
     topic: str
     frames: list[str]
     asked: list[str]
     question_number: int
     questions_on_topic: int
-    history: list[tuple[str, str]]  # (speaker, text), speaker is "examiner" or "candidate"
+    history: list[tuple[str, str]]
     fallback: str
     cue_card: str = ""
     known: list[str] = field(default_factory=list)
-    probe_ok: bool = False          # the previous examiner turn was not a follow-up probe, so a short answer may get one
+    probe_ok: bool = False
 
 
 @dataclass
 class NextQuestion:
     say: str
-    source: str                     # "ai" | "script"
-    origin: str                     # bank | reworded | new | fallback | repeat
+    source: str
+    origin: str
     reply: str = "answer"
     facts: list[str] = field(default_factory=list)
-    why: str = ""                   # why the script fallback was used instead of the LLM's question (for the run log)
+    why: str = ""
 
-
-from worker.examiner.answered import already_answered, content_words  # noqa: E402
-from worker.examiner.vocab import unverified_echoes  # noqa: E402
-from worker.examiner.speech import is_repeat_request  # noqa: E402
 
 JsonLLM = Callable[[str, str], Awaitable["dict | None"]]
 
 
-# ---- small helpers ------------------------------------------------------------------------------
+# Helpers
 def fnv_hash(text: str) -> float:
     h = 2166136261
     for ch in text:
@@ -224,21 +201,18 @@ def last_answer(inp: NextQuestionInput) -> str:
 
 
 RESERVE_TOPICS = 2
-PROBE_MAX_WORDS = {1: 3, 3: 8}      # an answer this short or shorter may get a natural follow-up before the next question (Part 1: "Yes, I do.")
-# An answer that says no / not / never / nothing / "I don't..." is not followed up: "Why not?" or "Tell me more" after "There is no furniture."
-# is awkward, and the next question is the better move.
+PROBE_MAX_WORDS = {1: 3, 3: 8}
+# No follow-up after a negative answer.
 _NEGATIVE = re.compile(r"\b(?:no|not|never|nothing|none|nobody|nowhere|without|neither|nor|cannot)\b|n't\b|\bno idea\b", re.I)
 _NO_ANSWER = re.compile(r"\b(?:don'?t|do not|didn'?t|can'?t|cannot) (?:know|remember|think)\b|\bno idea\b|\bnot sure\b|\bno\b$", re.I)
-# Different kinds of follow-up, so that it is not "Why...?" every time
+# Follow-up questions
 PROBES = ["Could you give me an example?", "Can you tell me a little more about that?", "Why is that?", "What makes you say that?"]
-# A follow-up that quotes the candidate, asks what a word means, or asks "why did you say yes" is not natural (and may repeat a recognition error)
+# Follow-ups that sound unnatural
 PROBE_BAD = re.compile(r"""["'‘’“”]\w|\bwhat do you mean\b|\bdid you say\b|\bwhy did you say\b|\bwhat does\b.{0,30}\bmean\b|\byou said\b""", re.I)
 
 
 def wants_probe(answer: str, part: int, probe_ok: bool) -> bool:
-    """A very short, real answer ("Yes, I do.", "Mostly football.") may be followed up like a real examiner would ("Why is that?")
-    before moving to the next question. Not after a negative answer or "I don't know", and the session decides when one is allowed
-    at all (`probe_ok`): follow-ups are rare, never two in a row."""
+    """True if a very short answer may get a follow-up."""
     words = len(answer.split())
     text = answer.strip(" .")
     return (probe_ok and 1 <= words <= PROBE_MAX_WORDS.get(part, 3) and not _NO_ANSWER.search(text) and not _NEGATIVE.search(text))
@@ -350,8 +324,7 @@ LEAD_IN = re.compile(r"^(?:(?:okay|ok|right|all right|alright|thank you|thanks|s
 
 
 def strip_lead_in(say: str) -> str:
-    """The examiner's acknowledgements are added by the session (rarely, on purpose). An LLM that starts its question with
-    "Okay, thank you." or "Right." would add to them, so such openings are dropped (a question like "So, why...?" keeps its words)."""
+    """Remove openings such as "Okay, thank you."."""
     rest = LEAD_IN.sub("", say, count=1).strip()
     return (rest[:1].upper() + rest[1:]) if rest and rest.count(" ") >= 2 and say.lower().startswith(("okay", "ok", "right", "all right", "alright", "thank", "sure", "great", "good", "now then")) else say
 
@@ -363,7 +336,7 @@ def spoken_line(js: dict, inp: NextQuestionInput) -> str:
         picked = inp.frames[i] if 0 <= i < len(inp.frames) else None
     if not picked:
         say = strip_lead_in(clean(js["say"])) if isinstance(js.get("say"), str) else ""
-        return question_part(say) if say.count("?") > 1 else say            # two questions at once: keep the first, it stands alone
+        return question_part(say) if say.count("?") > 1 else say
     return f"Now let's move on to {lower_first(inp.topic)}. {picked}" if inp.question_number == 1 else picked
 
 
@@ -415,18 +388,16 @@ def fallback_question(inp: NextQuestionInput) -> str:
 
     said = " ".join(t for s, t in inp.history if s == "candidate")
 
-    def usable(q: str) -> bool:                  # not asked before AND not already answered in something they said
+    def usable(q: str) -> bool:
         return fresh(q) and not already_answered(q, said)
 
     if usable(inp.fallback):
         return inp.fallback
-    # Never hand back a question that was already asked or answered: "" tells the caller the bank is used up.
+    # "" means no question is left.
     return next((f for f in inp.frames if usable(f)), "")
 
 
-# ---- meaning-based repetition check ----------------------------------------------------------------------------------
-# Word overlap cannot see that "Why do traffic jams happen?" and "What are the main causes of congestion?" are one question,
-# or that "Which events matter for being on time?" was just answered by "interviews or exams". A short, strict LLM check can.
+# Repeated-meaning check (second LLM call)
 SEMANTIC_SYSTEM = (
     "You help an IELTS speaking examiner avoid asking something that has already been covered. "
     "A proposed question is COVERED only if (a) it asks for the same information as a question already asked, even in different words "
@@ -436,12 +407,12 @@ SEMANTIC_SYSTEM = (
     "A question that asks the candidate to explain, give reasons or an example, or say more about something they mentioned is NOT covered. "
     "When unsure, it is NOT covered. Reply only with JSON.")
 SEMANTIC_TIMEOUT_S = 4.0
-SAID_LIMIT = 6                      # recent candidate answers shown to the check
+SAID_LIMIT = 6
 ASKED_LIMIT = 14
 
 
 async def _ask_llm(llm, system: str, prompt: str):
-    """Call the LLM with the short timeout used for helper checks; plain two-argument callables (tests) work too."""
+    """Call the LLM with a short timeout."""
     try:
         return await llm(system, prompt, timeout=SEMANTIC_TIMEOUT_S)
     except TypeError:
@@ -449,8 +420,7 @@ async def _ask_llm(llm, system: str, prompt: str):
 
 
 async def covered_questions(inp: NextQuestionInput, llm, questions: list[str]) -> set[int]:
-    """Indexes of `questions` that repeat an earlier question in other words or that the candidate has already answered.
-    Fails open: if the LLM is slow, down or unclear, nothing is reported as covered (the word checks still apply)."""
+    """Indexes of questions already covered; empty if the LLM fails."""
     said = [t for s_, t in inp.history if s_ == "candidate"][-SAID_LIMIT:]
     asked = asked_in_test(inp)[-ASKED_LIMIT:]
     if not questions or not (said or asked):
@@ -468,25 +438,24 @@ async def covered_questions(inp: NextQuestionInput, llm, questions: list[str]) -
 
 
 def _relevance(question: str, answer: str) -> int:
-    """How many of the question's key words the candidate's last answer touches: a question on what they just talked about is more natural."""
+    """Key words shared with the last answer."""
     return len(set(content_words(question)) & set(content_words(answer)))
 
 
 async def pick_fallback(inp: NextQuestionInput, llm) -> str:
-    """The bank question to ask when the LLM's question was rejected: not asked before, not already answered, not the same thing
-    in other words, and, among those, the one closest to what the candidate has just said. "" means nothing suitable is left."""
+    """Best unused bank question, or ""."""
     previous = [question_part(p) for p in list(inp.asked) + [t for s_, t in inp.history if s_ == "examiner"]]
     said = " ".join(t for s_, t in inp.history if s_ == "candidate")
     pool = [q for q in inp.frames if not any(similarity(question_part(q), p) >= 0.6 for p in previous) and not already_answered(q, said)]
     if inp.fallback and inp.fallback not in pool and inp.fallback not in inp.frames \
             and not any(similarity(question_part(inp.fallback), p) >= 0.6 for p in previous):
-        pool.append(inp.fallback)                  # e.g. one of the generic Part 3 follow-ups
+        pool.append(inp.fallback)
     different = [q for q in pool if not restates_last_question(q, inp)]
-    pool = different or pool                       # a bank question that re-asks what was just answered is the last resort
+    pool = different or pool
     if not pool:
         return ""
     last = last_answer(inp)
-    ranked = sorted(pool, key=lambda q: -_relevance(q, last))        # stable: bank order among equals
+    ranked = sorted(pool, key=lambda q: -_relevance(q, last))
     head = ranked[:5]
     covered = await covered_questions(inp, llm, head)
     fresh = [q for i, q in enumerate(head) if i not in covered] + ranked[5:]
@@ -504,11 +473,9 @@ def last_examiner_question(inp: NextQuestionInput) -> str:
 
 
 def restates_last_question(question: str, inp: NextQuestionInput) -> bool:
-    """True if `question` mostly re-uses the key words of the question the candidate has just answered
-    ("Is being on time more important for some events?" -> "Which events are important for you to be on time for?").
-    That is the same question again, not a follow-up."""
+    """True if it repeats the question just answered."""
     last = last_examiner_question(inp)
-    if inp.part != 1 or not last or not last_answer(inp):      # Part 3 questions legitimately stay on one theme
+    if inp.part != 1 or not last or not last_answer(inp):
         return False
     new, old = content_words(question_part(question)), set(content_words(last))
     shared = sum(1 for w in new if w in old)
@@ -522,7 +489,7 @@ def origin_of(say: str, frames: list[str]) -> str:
 
 
 def fallback_probe(inp: NextQuestionInput) -> str:
-    """A safe follow-up that does not repeat one just used, and does not start with "Why" if a recent question did."""
+    """A safe follow-up not used recently."""
     recent = [question_part(t) for s, t in inp.history if s == "examiner"][-4:]
     pool = [p for p in PROBES if p not in recent] or PROBES
     if any(r.lower().startswith("why") for r in recent):
@@ -530,14 +497,13 @@ def fallback_probe(inp: NextQuestionInput) -> str:
     return pool[0]
 
 
-# words that appear in almost every Part 3 question and say nothing about its aspect
+# Words ignored when comparing Part 3 questions
 _GENERIC = ("people country countries year years life society change changes changed different better important today nowadays future "
             "past think ways place thing reason many young older general over more most").split()
 
 
 def aspect_words(question: str) -> list[str]:
-    """The words that say what a Part 3 question is ABOUT (not the filler that most of them share)."""
-    from worker.examiner.answered import _stem
+    """Words that show what a question is about."""
     generic = {_stem(w) for w in _GENERIC} | set(_GENERIC)
     return [w for w in (x.split("'")[0] for x in content_words(question)) if w and w not in generic and _stem(w) not in generic]
 
@@ -559,27 +525,26 @@ async def next_question(inp: NextQuestionInput, llm: JsonLLM, test_id: str = "")
         return NextQuestion(fallback_probe(inp), "script", "probe", why=why)
     say = spoken_line(js, inp) if js else ""
     if js and js.get("reply") == "redirect":
-        say = say or "redirect"      # handled below; the LLM's own wording is never spoken
+        say = say or "redirect"
     if not js or not say:
         return NextQuestion(fallback_question(inp), "script", "fallback", why="the LLM did not answer in time" if not js else "the LLM reply had no question")
     if js.get("reply") == "redirect":
-        # Trust the LLM only if the candidate really asked a short question; the wording is always ours, not the LLM's.
+        # Trust a redirect only for a short question.
         ans, q = last_answer(inp), last_examiner_question(inp)
         if q and "?" in ans and len(ans.split()) <= 14:
             return NextQuestion(f"{SCRIPT['offTopic']} {q}", "ai", "redirect", "redirect")
     facts = [f.strip()[:120] for f in js.get("facts", []) if isinstance(f, str) and len(f.strip()) > 2][:3] \
         if isinstance(js.get("facts"), list) else []
-    # The examiner may only repeat a question when the candidate really asked for it. An LLM that
-    # claims so without a request (it did, after a noisy turn) would repeat questions unasked.
+    # Repeat only if the candidate asked.
     repeat = js.get("reply") == "repeat" and is_repeat_request(last_answer(inp))
     rejected = check_question(say, inp, repeat=repeat)
     if (not rejected and not repeat and inp.part == 1 and origin_of(say, inp.frames) == "bank"
             and already_answered(question_part(say), " ".join(t for sp, t in inp.history if sp == "candidate"))):
-        rejected = "already answered by the candidate"      # a bank question they have in effect answered before
+        rejected = "already answered by the candidate"
     if not rejected and not repeat and 0 in await covered_questions(inp, llm, [question_part(say)]):
         rejected = "already asked or answered (meaning check)"
     if rejected and inp.part == 3 and not repeat and rejected.startswith(RETRYABLE):
-        # one more try, told what was wrong: better than falling back to the bank straight away (and than running out of questions)
+        # Retry once before using the bank.
         retry_note = (f'\n\nYour previous question was not accepted ({rejected}): "{say}". '
                       "Write a DIFFERENT open question (begin with How, Why, What, In what ways or Which) about a different aspect of the theme.")
         js2 = await llm(SYSTEM, build_prompt(inp, mode, test_id) + retry_note)
@@ -599,13 +564,13 @@ async def rephrase_question(question: str, llm: JsonLLM) -> str:
     return say if ok else question
 
 
-# ---- the test plan (test-plan.ts, simplified: random choice, no history database) ------------------
+# Test plan
 def load_bank() -> dict:
     return json.loads(BANK_PATH.read_text(encoding="utf-8"))
 
 
 def choose_plan(bank: dict | None = None, rng: random.Random | None = None) -> dict:
-    """One opening topic + two other Part 1 topics (different themes) and one cue card."""
+    """Pick the Part 1 topics and one cue card."""
     bank, rng = bank or load_bank(), rng or random.Random()
     card = rng.choice(bank["cueCards"])
     used = {card["theme"]}
@@ -624,7 +589,7 @@ def choose_plan(bank: dict | None = None, rng: random.Random | None = None) -> d
     others = [t for t in topics if not t["opening"]]
     for pool in rng.sample([[t for t in others if t["local"]], [t for t in others if not t["local"]]], 2):
         pick(pool or others)
-    for _ in range(RESERVE_TOPICS):                 # reserves: asked only if the three main topics finish with time to spare
+    for _ in range(RESERVE_TOPICS):
         pick(others)
 
     part1 = []

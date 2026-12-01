@@ -1,11 +1,4 @@
-"""How long saved tests are kept (decision D9).
-
-Each test leaves a record (runs/run_<date>_<time>_<id>.json, with the transcript) and the candidate's recording (.wav). They are
-deleted RETENTION_DAYS after they were saved (default 30; 0 keeps them for ever). The age comes from the date in the file name, so
-copying or restoring files does not reset it. Only files named like that, directly in the runs folder, are ever touched.
-
-Server logs are not covered here: they are limited by the way the service is run.
-"""
+"""Deletes saved tests after RETENTION_DAYS."""
 from __future__ import annotations
 
 import logging
@@ -23,7 +16,7 @@ RUN_FILE = re.compile(r"^run_(\d{8}_\d{6})(?:_\d{1,8})?\.(?:json|wav)$")
 
 
 def retention_days() -> float:
-    """RETENTION_DAYS; 0 means keep for ever. A value that cannot be understood also keeps everything: deleting is not undone."""
+    """Days to keep tests; 0 or an invalid value keeps them."""
     text = os.getenv("RETENTION_DAYS", "").strip()
     if not text:
         return DEFAULT_DAYS
@@ -31,14 +24,14 @@ def retention_days() -> float:
         days = float(text)
     except ValueError:
         days = math.nan
-    if not days >= 0:                                     # negative, or not a number at all
+    if not days >= 0:
         log.warning("RETENTION_DAYS=%r is not a number of days: nothing is deleted", text)
         return 0.0
     return days
 
 
 def purge(runs: Path, days: float, now: float | None = None) -> list[str]:
-    """Delete the saved tests older than `days`. Returns the names of the deleted files."""
+    """Delete old tests and return their names."""
     if days <= 0 or not runs.is_dir():
         return []
     cutoff = (time.time() if now is None else now) - days * 86400
@@ -52,7 +45,7 @@ def purge(runs: Path, days: float, now: float | None = None) -> list[str]:
             if saved >= cutoff:
                 continue
             path.unlink()
-        except (ValueError, OverflowError):               # digits that are not a date: not one of ours
+        except (ValueError, OverflowError):
             continue
         except OSError as e:
             log.warning("could not delete %s: %s", path.name, e)

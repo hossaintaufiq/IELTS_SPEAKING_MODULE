@@ -1,5 +1,5 @@
 (() => {
-// Monitoring page: the service as a whole. Read only; it never touches a running test. Polls /api/monitor every few seconds.
+// Monitoring page
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const PHASES = {
@@ -14,7 +14,7 @@ const POLL_MS = 3000, LOG_MS = 6000;
 let last = null, lastOk = 0;
 const page = { live: 1, fail: 1, recent: 1 };
 const SIZE = { live: 8, fail: 10, recent: 14 };
-// one page of a list, plus Previous / Next under it
+// Paged list
 function paged(key, items, el) {
   const pages = Math.max(1, Math.ceil(items.length / SIZE[key]));
   page[key] = Math.min(Math.max(1, page[key]), pages);
@@ -47,7 +47,7 @@ function pill(text, kind) {
 
 function render(d) {
   const s = d.server, lat = d.latency;
-  // status pill + banner
+  // status
   if (s.models_error) { pill("Models failed", "bad"); banner("The models did not load: " + s.models_error + ". New tests are refused until the service is restarted.", ""); }
   else if (!s.ready) { pill("Starting", "warn"); banner("The service is loading its models; new tests are refused until it is ready.", "warn"); }
   else if (s.running >= s.max_tests) { pill("Full", "warn"); banner("", ""); }
@@ -67,7 +67,7 @@ function render(d) {
   p95.textContent = sec(lat.p95);
   p95.className = "v" + (lat.p95 != null && lat.p95 > lat.slow_over_s ? " bad" : "");
   $("t-slow").textContent = lat.n ? `${lat.slow} slower than ${lat.slow_over_s} s, max ${sec(lat.max)}` : "";
-  const cp = d.captions || {};                       // live captions: off, or on with how many updates were skipped because the GPU was busy
+  const cp = d.captions || {};
   const cs = $("t-cap-state");
   cs.textContent = cp.enabled === undefined ? "-" : cp.enabled ? "on" : "off";
   cs.className = "v" + (cp.skipped ? " warn" : "");
@@ -96,7 +96,7 @@ function render(d) {
   $("live-empty").hidden = d.live.length > 0;
   $("live-count").textContent = d.live.length + " connected";
 
-  // failures feed: what the service logged, and the recent tests that went wrong, newest first
+  // failures
   const items = [
     ...d.failures.map((f) => ({ at: f.at, level: f.level, kind: f.level === "ERROR" || f.level === "CRITICAL" ? "bad" : "warn", msg: f.message, src: f.source })),
     ...d.recent.filter((r) => r.failed).map((r) => ({
@@ -123,7 +123,7 @@ function render(d) {
       `<td class="mono">${slow ? tag(sec(p95v), "warn") : sec(p95v)}</td><td>${r.problems.map((p) => tag(p, "bad")).join("") || tag("none", "ok")}</td><td><button class="openlog" data-id="${esc(r.id)}">Open log</button></td></tr>`;
   }).join("");
   $("recent-empty").hidden = rows.length > 0;
-  // chart: p95 reply delay of each recent test (oldest left)
+  // reply delay chart
   const pts = d.recent.filter((r) => r.latency.p95 != null).slice(0, 40).reverse();
   const top = Math.max(1, ...pts.map((r) => r.latency.p95));
   $("chart").innerHTML = pts.map((r) => `<div class="bar1${r.latency.p95 > r.latency.slow_over_s ? " slow" : ""}" style="height:${Math.max(4, (r.latency.p95 / top) * 100)}%" title="${esc(r.id)}: ${r.latency.p95.toFixed(2)} s"></div>`).join("");
@@ -148,7 +148,7 @@ async function poll() {
   }
 }
 
-// ---- navbar: one view at a time (the key numbers stay on top of every view) --------------------------------------
+// Navigation
 const VIEWS = ["overview", "runlog", "tests", "failures", "serverlog"];
 function showView() {
   const h = (location.hash || "#overview").slice(1);
@@ -165,7 +165,7 @@ document.addEventListener("click", (ev) => {
   if (b && last) { page[b.dataset.pg] += Number(b.dataset.d); render(last); }
 });
 
-// "Open log" in the Tests view: show that test in the Run log view
+// Open a saved run
 $("recent").addEventListener("click", async (ev) => {
   const b = ev.target.closest(".openlog");
   if (!b) return;

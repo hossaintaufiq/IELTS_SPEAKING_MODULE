@@ -1,7 +1,7 @@
 # Known bugs
 
-Bugs found as of **1 December 2026** in the code at `cacfae8` (the same files as the company `main` at `b9f7b2f`). None is fixed yet.
-Update this file in the same change that fixes a bug.
+Bugs open as of **1 December 2026**. Line numbers refer to the code after the comment and unused-code cleanup, which also fixed B20 (dead
+code and out-of-date comments). No behaviour bug is fixed yet. Update this file in the same change that fixes a bug.
 
 **How each was confirmed**
 
@@ -37,7 +37,6 @@ The review was not exhaustive: there are no automated tests in the repository, a
 | [B17](#b17) | Low | "Open log" in the monitor fails for older tests | From code |
 | [B18](#b18) | Low | A device label is shown on the monitor without escaping | From code |
 | [B19](#b19) | Low | Seasonal topics are asked all year | From code |
-| [B20](#b20) | Low | Dead code and out-of-date comments | From code |
 
 **Severity:** Critical = can spoil or invalidate a student's test, fix before any student uses it. High = clearly wrong behaviour students or
 operators will meet. Medium = wrong in some situations. Low = small or cosmetic.
@@ -58,8 +57,8 @@ Also triggered by: "After I finish my exam, I will travel to Sylhet", "I need to
 food", "We will finish this project next month", "I want to quit my job", "I don't want to continue studying maths". It happens during the
 Part 2 talk too.
 
-- **Cause:** keyword patterns match anywhere in an answer of up to 16 words (`worker/examiner/intents.py:9-30`). The reply to the question
-  then ends the test if it contains words such as "finish" or "done". Used in `worker/session.py:344` and `:489`.
+- **Cause:** keyword patterns match anywhere in an answer of up to 16 words (`worker/examiner/intents.py:6-22`). The reply to the question
+  then ends the test if it contains words such as "finish" or "done". Used in `worker/session.py:321` and `:457`.
 - **Fix idea:** require the whole utterance to be a request about the test, and end only on a clear confirmation.
 
 ### B02
@@ -72,14 +71,14 @@ Part 2 talk too.
 | "Where do you live? I live in Mirpur." | **Test ended** |
 
 - **Cause:** patterns such as "my result" or "change ... subject" match inside statements of up to 14 words
-  (`worker/examiner/speech.py:78-107`); three matches end the test (`worker/session.py:476`).
+  (`worker/examiner/speech.py:72-100`); three matches end the test (`worker/session.py:445`).
 - **Fix idea:** match only real questions to the examiner, and do not end a test on keyword matches alone.
 
 ### B03
 **A student can skip through the whole test.** Reproduced on `/v1/session` (mock mode, API key connection): sending `next_part` repeatedly
 went from the introduction to the end. Browser token connections use the same handler (from code).
 
-- **Cause:** `next_part`, meant for testing only, is accepted from every connection (`worker/session.py:287`).
+- **Cause:** `next_part`, meant for testing only, is accepted from every connection (`worker/session.py:267`).
 - **Fix idea:** refuse it on browser token connections. The load test and `eval/ws_flow.py` use it, so keep it for API key and bench
   connections.
 
@@ -90,7 +89,7 @@ went from the introduction to the end. Browser token connections use the same ha
 Triggered by: "My friend felt sorry for me", "The cars there are too fast", "I didn't understand maths when I was young", "Sometimes my
 mother asks me to repeat things".
 
-- **Cause:** words such as "sorry" or "too fast" match anywhere in an answer of up to 12 words (`worker/examiner/speech.py:35-41`, `:118`).
+- **Cause:** words such as "sorry" or "too fast" match anywhere in an answer of up to 12 words (`worker/examiner/speech.py:29-35`, `:111`).
 
 ### B05
 **"Sorry?" is accepted as the name, and repeat requests are ignored in some stages.** Reproduced.
@@ -103,15 +102,15 @@ mother asks me to repeat things".
 | Part 2 introduction | "Sorry, can you repeat that?" | Shows the cue card |
 | Part 2 follow-up | "Sorry, can you repeat that?" | Starts Part 3 |
 
-- **Cause:** repeat requests are handled only in Parts 1 and 3, and any one or two words count as a name (`worker/session.py:102`,
-  `:489-536`).
+- **Cause:** repeat requests are handled only in Parts 1 and 3, and any one or two words count as a name (`worker/session.py:93`,
+  `:457-502`).
 
 ### B06
 **Nothing happens when the candidate goes silent.** Reproduced with 20 simulated minutes of silence: no prompt and no end in the
 introduction, Part 1, the Part 2 introduction or the Part 2 follow-up. Only Part 3 ended the test. The 16-minute limit is checked only when
 a Part 3 answer arrives. Whether the voice library closes an idle connection by itself was not checked.
 
-- **Cause:** the timer handles silence only in Parts 2 and 3 (`worker/session.py:874`).
+- **Cause:** the timer handles silence only in Parts 2 and 3 (`worker/session.py:829`).
 
 ### B07
 **GPU memory is not given back after heavy load.** Measured in both GPU tests (about 2 to 5 GB higher afterwards); a restart frees it. The
@@ -127,17 +126,17 @@ automatic restart did not trigger. A fix to its trigger was made afterwards and 
 ### B09
 **The connection stays open after the test.** Reproduced in mock mode: 8 s after `done` the service had not closed `/v1/session`, and
 `GET /v1/tests/{id}/result` answered `404 not_finished` until the caller closed it. The contract (`API_CONTRACT_V1.md`, 3.3) says the
-service ends normally with code 1000. In real mode no code closes it either (from code; `worker/server.py:436`).
+service ends normally with code 1000. In real mode no code closes it either (from code; `worker/server.py:416`).
 
 ### B10
 **A crash or restart loses running tests.** From code: the record and recording are written only when a test ends or disconnects
-(`worker/session.py:950-1001`).
+(`worker/session.py:897-948`).
 
 ### B11
 **Time questions are wrongly skipped.** Reproduced: after "I wake up at 6 a.m.", the questions "What time do you usually go to bed?" and
 "When do you usually finish work?" count as already answered.
 
-- **Cause:** any clock time answers every time question (`worker/examiner/answered.py:37`).
+- **Cause:** any clock time answers every time question (`worker/examiner/answered.py:32`).
 
 ### B12
 **The runbook's manual start fails.** From code: the command in `deploy/vast/RUNBOOK.md:36` sets no `TOKEN_SECRET`, and the service refuses
@@ -159,11 +158,11 @@ ieltsup's own page was not checked.
 ## Low
 
 ### B16
-From code: a reply over 3 s counts as slow (`worker/monitor.py:15`) and any slow reply marks a test as a problem. Measured typical delays
+From code: a reply over 3 s counts as slow (`worker/monitor.py:12`) and any slow reply marks a test as a problem. Measured typical delays
 are 3 to 5 s, so most tests would be marked. `MONITOR_SLOW_S` changes the limit.
 
 ### B17
-From code: the monitor lists up to 100 recent tests, but the run list behind "Open log" returns only 40 (`worker/server.py:224`,
+From code: the monitor lists up to 100 recent tests, but the run list behind "Open log" returns only 40 (`worker/server.py:206`,
 `web/monitor.js:170`), so older ones show "no log saved".
 
 ### B18
@@ -171,12 +170,7 @@ From code: the `device` label comes from the connection address, and `web/logs.j
 to 40 characters and placed inside a drop-down list, which browsers restrict. Whether it can be exploited was **not confirmed**.
 
 ### B19
-From code: topics marked monsoon, summer or winter in the question bank are chosen at any time of year (`worker/examiner/rules.py:607`).
-
-### B20
-From code: `UserTextTap` (`worker/taps.py:26`) is unused and calls a method that does not exist. A note in `worker/warm.py:7` says the
-models serve one test at a time, which is out of date. Comments about the Part 2 silence timings in `worker/session.py:154` do not match the
-values below them.
+From code: topics marked monsoon, summer or winter in the question bank are chosen at any time of year (`worker/examiner/rules.py:572`).
 
 ## Suggested order of fixing
 
