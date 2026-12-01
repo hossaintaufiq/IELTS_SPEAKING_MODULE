@@ -17,22 +17,31 @@ The review was not exhaustive, and nothing here was tried with a real student.
 
 | ID | Severity | Bug | Confirmed |
 |---|---|---|---|
-| [B14](#b14) | Medium | Some Part 3 questions assume things about the candidate | Live test |
+| [B21](#b21) | Critical | A live test on a GPU could not understand the speaker | Live test |
+| [B22](#b22) | High | Almost any short phrase is taken as the candidate's name | Live test |
 
 **Severity:** Critical = can spoil or invalidate a student's test, fix before any student uses it. High = clearly wrong behaviour students or
 operators will meet. Medium = wrong in some situations. Low = small or cosmetic.
 
-The open bugs need a GPU or the real language model to reproduce, fix and verify.
+## Critical
 
-## Medium
+### B21
+**Speech not understood in a live test.** Live test, 1 December, through the test page on a GPU server. The recogniser wrote "Birbir,
+birbir, birbir...", "The blue, yes.", "Please listen." and text that is not English. Load-test speech made by a computer voice was
+transcribed accurately on the same server. The recordings are complete (no gaps, repeats or clipping), and transcribing them again with
+other settings also gave nonsense. **The cause is not known**: listen to the recordings first (microphone, language spoken, background
+noise).
 
-### B14
-**Part 3 questions that assume things.** Live test. Some questions take for granted something the candidate never said.
+## High
+
+### B22
+**Short phrases become the name.** Live test: after "Please listen." the examiner said "Thank you, Listen." Only a list of excluded words
+stops this (`extract_name` in `worker/session.py`). Low-confidence recognition is accepted as an answer.
 
 ## Fixed
 
-Checked with the automated tests. B06 and B09 were also run with real speech models on a PC; none of the fixes has been tried on a GPU
-or with a real student.
+Checked with the automated tests. B06 and B09 were also run with real speech models on a PC, and B07, B08, B14 and B15 were measured on an
+RTX 3090 with simulated candidates. None has been confirmed with real students.
 
 | ID | What was done |
 |---|---|
@@ -55,6 +64,7 @@ or with a real student.
 | B08 | The slow-reply overload guard never triggers. The server now measures the delay students wait, from the end of their speech, so the 12 s limit can trigger at overload |
 | B07 | GPU memory is not given back after heavy load. At most four sentences are turned into speech at once, which bounds the memory the voice model keeps; checked on an RTX 3090 |
 | B15 | Language model questions often fall back to scripted ones. The model gets one retry before the bank is used, and fewer good questions are rejected; replaced questions fell from about 26% to 11% in simulated tests |
+| B14 | Some Part 3 questions assume things about the candidate. The Part 3 instructions now forbid taking things for granted; in simulated tests such questions became rare |
 
 ## Not listed here
 
