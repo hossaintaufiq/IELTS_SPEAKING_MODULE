@@ -18,7 +18,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 | ID | Severity | Bug | Confirmed |
 |---|---|---|---|
 | [B03](#b03) | Critical | A student can skip through the whole test | Reproduced |
-| [B04](#b04) | High | A normal answer is taken as "please repeat" | Reproduced |
 | [B05](#b05) | High | "Sorry?" is accepted as the candidate's name, and repeat requests are ignored in some stages | Reproduced |
 | [B06](#b06) | High | The examiner does nothing when the candidate goes silent | Reproduced |
 | [B07](#b07) | High | GPU memory is not given back after heavy load | Measured |
@@ -49,13 +48,6 @@ went from the introduction to the end. Browser token connections use the same ha
   connections.
 
 ## High
-
-### B04
-**A normal answer is taken as "please repeat".** Reproduced. In Parts 1 and 3 the examiner repeats the question instead of moving on.
-Triggered by: "My friend felt sorry for me", "The cars there are too fast", "I didn't understand maths when I was young", "Sometimes my
-mother asks me to repeat things".
-
-- **Cause:** words such as "sorry" or "too fast" match anywhere in an answer of up to 12 words (`_REPEAT` and `is_repeat_request` in `worker/examiner/speech.py`).
 
 ### B05
 **"Sorry?" is accepted as the name, and repeat requests are ignored in some stages.** Reproduced.
@@ -145,6 +137,7 @@ From code: topics marked monsoon, summer or winter in the question bank are chos
 | B20 | Dead code and out-of-date comments removed |
 | B01 | A normal answer is taken as "I want to finish", and the test can end. A finish request must be a whole sentence, and only a clear reply ends the test |
 | B02 | Normal answers count as off-topic questions, and the third ends the test. Only a turn that ends by asking the examiner something counts |
+| B04 | A normal answer is taken as "please repeat". A repeat request must be what the candidate said, not a word inside an answer |
 
 ## Not listed here
 

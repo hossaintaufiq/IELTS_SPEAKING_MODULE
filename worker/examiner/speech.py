@@ -28,7 +28,7 @@ UNFINISHED_ENDINGS = ("for example", "for instance", "such as", "i think", "i me
 
 # Polite words that may surround a request
 _EDGE = (r"(?:u+h*m+|u+h+|e+r+m*|h+m+|ok(?:ay)?|so|well|no|yes|yeah|and|but|then|actually|just|please|kindly|sir|madam|ma'am|miss|"
-         r"teacher|examiner|sorry|i'm sorry|excuse me|pardon me|thank you|thanks|i think|by the way)")
+         r"teacher|examiner|sorry|i'm sorry|excuse me|pardon me|pardon|thank you|thanks|i think|by the way)")
 _LEADING = re.compile(rf"^(?:{_EDGE}(?:\s+|$))+")
 _EDGES = re.compile(rf"{_LEADING.pattern}|(?:(?:^|\s+){_EDGE})+$")
 
@@ -43,13 +43,31 @@ def clauses(text: str, marks: str = ".!?,;") -> list[str]:
     return [c for c in stripped if c]
 
 
-_REPEAT = re.compile(
-    r"\b(sorry|pardon|repeat|say (?:that|it) again|once more|come again|didn'?t (?:hear|catch|get|understand)|"
-    r"did not (?:hear|catch|understand)|can'?t hear|what do you mean|what was (?:the|that)|could you (?:say|repeat)|"
-    r"can you (?:say|repeat)|i don'?t understand|not clear|what did you say|excuse me|pardon me|once again|again please|"
-    r"one more time|speak (?:more )?slowly|slowly please|slow down|too fast|"
-    r"i (?:can'?t|cannot|could not|couldn'?t) (?:hear|understand|catch)|"
-    r"what is the meaning|what does (?:it|that|this) mean|meaning of (?:this|that|the question))\b", re.I)
+# A repeat request: each clause must be one of these (polite words are ignored)
+_AGAIN = r"(?: again| once more| one more time)"
+_IT = r"(?: (?:that|it|this|the question|your question))"
+_CAN_YOU = r"(?:(?:can|could|would|will) you (?:please )?)"
+_ASK_AGAIN = (rf"{_CAN_YOU}?(?:repeat{_IT}?{_AGAIN}?|(?:say|ask)(?:{_IT}| me that| me the question)?{_AGAIN})"
+              r"(?: more slowly| slowly)?(?: please)?")
+_REPEAT = re.compile("|".join((
+    _ASK_AGAIN,
+    r"what|huh|come again|once more|once again|again|one more time",
+    r"i (?:did not|didn't|do not|don't|can't|cannot|could not|couldn't) (?:quite )?(?:hear|catch|understand|get)"
+    r"(?: (?:you|that|it|this|the question|your question|what you said|the last part))?(?: (?:properly|clearly|well))?",
+    r"(?:i )?(?:did not|didn't|do not|don't) understand (?:the|this|that) (?:word|question)(?: [a-z'-]+)?",
+    r"what (?:do you mean(?: by [a-z'-]+)?|did you (?:say|ask)|was that|was the question|is the question)",
+    r"what(?: is|'s) the meaning(?: of (?:this|that|it|the question|(?:the word )?[a-z'-]+))?",
+    r"what does (?:the word )?[a-z'-]+ mean",
+    r"(?:the )?meaning of (?:this|that|the question)",
+    rf"{_CAN_YOU}?(?:explain|simplify){_IT}?{_AGAIN}?(?: please)?",
+    rf"{_CAN_YOU}?(?:speak|talk|say it|go) (?:a (?:little|bit) )?(?:more )?(?:slow|slowly|slower)(?: please)?",
+    r"slowly|slow down",
+    r"(?:(?:you are|you're|that was|it was) )?(?:speaking )?too fast",
+    r"(?:(?:it|that|the question) (?:is|was) )?not clear(?: to me)?",
+)))
+# "Can you repeat ..." is clear even with other words around it
+_EXPLICIT_REPEAT = re.compile(rf"{_CAN_YOU}(?:repeat{_IT}?{_AGAIN}?|say{_IT}{_AGAIN})(?: please)?")
+_APOLOGY = re.compile(r"\b(?:sorry|pardon|excuse me)\b", re.I)
 
 
 def _norm(text: str) -> str:
@@ -142,8 +160,10 @@ def extract_call_name(text: str) -> str:
 
 def is_repeat_request(text: str) -> bool:
     """True if the candidate asks for a repeat."""
-    t = text.strip()
-    return len(t.split()) <= 12 and bool(_REPEAT.search(t) or re.fullmatch(r"(what|huh)\??", t.strip(" ."), re.I))
+    parts = clauses(text)
+    if not parts:                                   # only polite words: "Sorry?", "Excuse me?"
+        return bool(_APOLOGY.search(text))
+    return all(_REPEAT.fullmatch(c) for c in parts) or any(_EXPLICIT_REPEAT.fullmatch(c) for c in parts)
 
 
 # Remove non-English text, which Whisper can invent on silence
