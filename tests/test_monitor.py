@@ -201,3 +201,16 @@ def test_a_real_service_refuses_to_start_without_its_keys(monkeypatch):
 def test_a_typical_reply_delay_is_not_a_problem():
     run = mon.summarise_run({"test_id": "12", "status": "completed", "latencies_s": [3.4, 5.2, 6.9], "events": []}, "run_a_12")
     assert not run["failed"] and mon.latency_stats([8.5])["slow"] == 1
+
+
+def test_every_test_the_monitor_lists_can_be_opened(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "MOCK", True)
+    monkeypatch.setattr(sess, "RUNS", tmp_path)
+    monkeypatch.delenv("MONITOR_KEY", raising=False)
+    for n in range(60):
+        record = {"test_id": str(1000 + n), "status": "completed", "device": f"d{n}", "events": []}
+        (tmp_path / f"run_20261201_{100000 + n}_{1000 + n}.json").write_text(json.dumps(record), encoding="utf-8")
+    c = TestClient(server.app)
+    listed = {r["name"]: r["device"] for r in c.get("/api/runs").json()}
+    shown = {r["run"] for r in c.get("/api/monitor").json()["recent"]}
+    assert len(listed) == 60 and shown <= set(listed) and "d7" in listed.values()
