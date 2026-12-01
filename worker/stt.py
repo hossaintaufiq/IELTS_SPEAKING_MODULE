@@ -13,15 +13,6 @@ from pipecat.utils.time import time_now_iso8601
 
 from worker.examiner.speech import has_foreign_script
 
-FIXED = [
-    "cue card", "IELTS", "Bangladesh", "Bangladeshi", "Dhaka", "Puran Dhaka", "Chattogram", "Sylhet", "Rajshahi",
-    "Khulna", "Barishal", "Cox's Bazar", "Sundarbans", "rickshaw", "Eid", "Pohela Boishakh", "Bangla",
-    "BRAC University", "BUET", "North South University", "Dhaka University", "Mirpur", "Dhanmondi", "Gulshan",
-    "Uttara", "Mohammadpur", "Narayanganj", "Gazipur", "Mymensingh", "Comilla", "biryani", "fuchka", "pitha",
-    "bhorta", "khichuri", "hilsa", "Durga Puja", "Ramadan", "metro rail", "CNG", "bKash",
-    "Bashundhara", "Banani", "Motijheel", "Farmgate", "Savar", "Cumilla", "Shaheed Minar", "Victory Day",
-    "Ekushey February", "kacchi", "tehari", "lungi", "panjabi", "adda",
-]
 # Keep this short: a long hint list makes Whisper skip or invent speech.
 CORE = ["Bangladesh", "Dhaka", "Chattogram", "Sylhet", "Eid", "Pohela Boishakh", "rickshaw", "biryani", "fuchka", "Bangla"]
 STOP = set("""about above after again also always another anything around because been before being

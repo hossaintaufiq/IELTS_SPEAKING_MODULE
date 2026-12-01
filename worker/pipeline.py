@@ -1,6 +1,7 @@
 """Voice pipeline for one test: audio in, speech to text, voice, audio out."""
 from __future__ import annotations
 
+import asyncio
 import os
 from dataclasses import dataclass, field
 
@@ -9,8 +10,6 @@ from worker.protocol import SPEAKER_RATE, BrowserSerializer
 
 @dataclass
 class WorkerConfig:
-    llm_base_url: str = field(default_factory=lambda: os.getenv("LLM_BASE_URL", "http://localhost:8000/v1"))
-    llm_model: str = field(default_factory=lambda: os.getenv("LLM_MODEL", "Qwen/Qwen2.5-7B-Instruct-AWQ"))
     whisper_model: str = field(default_factory=lambda: os.getenv("WHISPER_MODEL", "large-v3-turbo"))
     whisper_device: str = field(default_factory=lambda: os.getenv("WHISPER_DEVICE", "cuda"))
     whisper_compute_type: str = field(default_factory=lambda: os.getenv("WHISPER_COMPUTE", "float16"))
@@ -64,7 +63,7 @@ def build_task(websocket, cfg: WorkerConfig, session):
 
     # Used only to detect the end of a turn.
     context = LLMContext([])
-    user_agg, _unused = LLMContextAggregatorPair(
+    user_agg, _ = LLMContextAggregatorPair(
         context, user_params=LLMUserAggregatorParams(vad_analyzer=SileroVADAnalyzer(params=VADParams(
             confidence=cfg.vad_confidence, min_volume=cfg.vad_min_volume,
             start_secs=cfg.vad_start_secs, stop_secs=cfg.vad_stop_secs)))
@@ -72,21 +71,17 @@ def build_task(websocket, cfg: WorkerConfig, session):
 
     @user_agg.event_handler("on_user_turn_stopped")
     async def _turn_done(aggregator, strategy, message):
-        import asyncio
         asyncio.create_task(session.on_candidate_turn(message.content))
-
-    async def send_json(event: dict):
-        await websocket.send_json(event)
 
     pipeline = Pipeline([
         transport.input(),
-        LiveCaptionTap(send_json, model_name=cfg.caption_model, device=cfg.whisper_device,
+        LiveCaptionTap(websocket.send_json, model_name=cfg.caption_model, device=cfg.whisper_device,
                        compute_type=cfg.whisper_compute_type,
                        on_start=session.vad_started, on_stop=session.vad_stopped),
         stt,
         user_agg,
         tts,
-        OutputTap(session, send_json),
+        OutputTap(session, websocket.send_json),
         transport.output(),
     ])
     task = PipelineTask(

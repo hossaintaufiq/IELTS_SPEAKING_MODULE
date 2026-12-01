@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import logging
 import os
+from pathlib import Path
+
+from worker import caption_budget
 
 log = logging.getLogger("speaking.warm")
 _installed = False
@@ -41,7 +44,6 @@ def preload() -> None:
 
     device = os.getenv("WHISPER_DEVICE", "cuda")
     compute = os.getenv("WHISPER_COMPUTE", "float16")
-    from worker import caption_budget
     names = {os.getenv("WHISPER_MODEL", "large-v3-turbo")}
     if caption_budget.enabled():
         names.add(os.getenv("CAPTION_MODEL", "small.en"))
@@ -49,7 +51,6 @@ def preload() -> None:
         WhisperModel(name, device=device, compute_type=compute)
         log.info("preloaded whisper %s", name)
     # Same arguments as Pipecat, so the cache is used.
-    from pathlib import Path
     Kokoro(str(Path(os.getenv("KOKORO_MODEL", "models/cache/kokoro-v1.0.onnx"))),
            str(Path(os.getenv("KOKORO_VOICES", "models/cache/voices-v1.0.bin"))))
     log.info("preloaded kokoro")

@@ -1,6 +1,7 @@
 """Runs one live speaking test: decides what the examiner says and saves the record."""
 from __future__ import annotations
 
+import array
 import asyncio
 import json
 import logging
@@ -8,6 +9,7 @@ import os
 import random
 import re
 import time
+import wave
 from pathlib import Path
 from typing import Awaitable, Callable
 
@@ -22,7 +24,7 @@ from worker.examiner.pacing import wait_seconds
 from worker.examiner.rules import SCRIPT, NextQuestionInput
 from worker.examiner.vocab import unverified_echoes
 from worker.examiner.speech import (extract_call_name, is_noise, is_off_topic_question, is_repeat_request,
-                                    looks_unfinished, strip_foreign)
+                                    strip_foreign)
 
 RUNS = Path(__file__).resolve().parent.parent / "runs"
 log = logging.getLogger("speaking.session")
@@ -31,7 +33,6 @@ Send = Callable[[dict], Awaitable[None]]
 # Test phases
 INTRO, NAME, PART1, PART2_INTRO, PART2_PREP, PART2_SPEAK, PART2_FOLLOWUP, PART3, DONE = (
     "intro", "name", "part1", "part2_intro", "part2_prep", "part2_speak", "part2_followup", "part3", "done")
-ORDER = [INTRO, NAME, PART1, PART2_INTRO, PART2_PREP, PART2_SPEAK, PART2_FOLLOWUP, PART3, DONE]
 
 
 def _env_int(key: str, default: int) -> int:
@@ -212,7 +213,6 @@ class ExamSession:
         self.quiet_until = self.clock() + tail
 
     def note_audio(self, data: bytes) -> None:
-        import array
         a = array.array("h", data[: len(data) // 2 * 2])
         self.mic_chunks += 1
         if len(self._mic_pcm) < self._mic_limit:
@@ -927,15 +927,16 @@ class ExamSession:
         mic = {}
         pcm = bytes(self._mic_pcm[: len(self._mic_pcm) // 2 * 2])
         if pcm:
-            import wave
-
             import numpy as np
             a = np.frombuffer(pcm, dtype="<i2").astype(np.float64)
             mic = {"mic_seconds": round(len(a) / 16000, 1), "mic_peak": round(float(np.abs(a).max()) / 32768, 4),
                    "mic_rms": round(float(np.sqrt(np.mean(a * a))) / 32768, 4), "recording_truncated": self.recording_truncated}
             if len(pcm) != self._wav_saved:
                 with wave.open(str(path.with_suffix(".wav")), "wb") as w:
-                    w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(pcm)
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(16000)
+                    w.writeframes(pcm)
                 self._wav_saved = len(pcm)
         stamps = [e["at"] for e in self.log if "at" in e]
         path.write_text(json.dumps({**mic,

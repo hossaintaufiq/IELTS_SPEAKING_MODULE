@@ -2,16 +2,19 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import math
 import os
 import re
 import struct
+import threading
 from pathlib import Path
+from urllib.parse import parse_qs
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from worker import caption_budget
@@ -42,9 +45,6 @@ MONITOR_PATHS = ("/api/live", "/api/runs", "/api/serverlog/")
 
 def _code_from(scope) -> tuple[bool, bool]:
     """Return (allowed, code came from the link)."""
-    from urllib.parse import parse_qs
-    import hmac
-
     want = ACCESS["code"]
     key = (parse_qs(scope.get("query_string", b"").decode("latin-1")).get("key") or [""])[0]
     if key and hmac.compare_digest(key, want):
@@ -145,9 +145,6 @@ if not MOCK:
 
     @app.on_event("startup")
     async def _preload_models():
-        import asyncio
-        import threading
-
         def work():
             try:
                 warm.preload()
@@ -444,8 +441,6 @@ MONITOR_COOKIE = "monitor"
 
 def _monitor_verdict(request: Request, *, from_link_ok: bool = False) -> tuple[str, bool]:
     """Check the monitor key; closed if none is set (except mock)."""
-    import hmac
-
     want = os.getenv("MONITOR_KEY", "")
     if not want:
         return ("ok", False) if MOCK else ("no_key", False)
@@ -461,8 +456,6 @@ def _monitor_verdict(request: Request, *, from_link_ok: bool = False) -> tuple[s
 
 
 def _monitor_denied(verdict: str):
-    from fastapi.responses import PlainTextResponse
-
     if verdict == "no_key":
         return PlainTextResponse("The monitoring page is closed: set MONITOR_KEY on the server.", status_code=503)
     return PlainTextResponse("Monitor key needed. Open /monitor?key=<your key> once.", status_code=401, headers={"WWW-Authenticate": "Bearer"})
@@ -530,11 +523,8 @@ def beep(ms: int = 300, hz: int = 660, rate: int = 24000) -> bytes:
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 if __name__ == "__main__":
-    import uvicorn
-
     logging.basicConfig(level=logging.INFO)
     host, port = os.getenv("HOST", "127.0.0.1"), int(os.getenv("PORT", "8080"))
-    from worker import public
 
     if os.getenv("SINGLE_PORT") == "1":
         public.serve_single(app, host=host, port=port)

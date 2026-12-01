@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import array
 import asyncio
 import json
 import math
@@ -68,7 +69,6 @@ def read_wav(path: str) -> list[int]:
         if (w.getframerate(), w.getnchannels(), w.getsampwidth()) != (RATE, 1, 2):
             raise SystemExit(f"{path}: need 16000 Hz mono 16-bit, got {w.getframerate()} Hz, {w.getnchannels()} ch, {8 * w.getsampwidth()}-bit")
         data = w.readframes(w.getnframes())
-    import array
     return list(array.array("h", data))
 
 

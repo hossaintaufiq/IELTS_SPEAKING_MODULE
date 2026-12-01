@@ -1,6 +1,7 @@
 """Pipeline observers: captions, interruptions and reply delay."""
 from __future__ import annotations
 
+import asyncio
 import time
 
 from pipecat.frames.frames import (
@@ -9,9 +10,6 @@ from pipecat.frames.frames import (
     InputAudioRawFrame,
     InterruptionFrame,
     TTSStartedFrame,
-    TTSStoppedFrame,
-    TTSTextFrame,
-    TranscriptionFrame,
     TTSAudioRawFrame,
     UserStartedSpeakingFrame,
     UserStoppedSpeakingFrame,
@@ -23,26 +21,12 @@ from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from worker import caption_budget as caps
 
 
-class UserTextTap(FrameProcessor):
-    def __init__(self, session):
-        super().__init__()
-        self.session = session
-
-    async def process_frame(self, frame, direction: FrameDirection):
-        await super().process_frame(frame, direction)
-        if isinstance(frame, TranscriptionFrame) and frame.text.strip():
-            if not await self.session.on_user_text(frame.text.strip()):
-                return
-        await self.push_frame(frame, direction)
-
-
 class OutputTap(FrameProcessor):
     """Report examiner speech, interruptions and reply delay."""
 
     def __init__(self, session, send):
         super().__init__()
         self.session, self._send = session, send
-        self._text: list[str] = []
         self._t_stop: float | None = None
 
     async def process_frame(self, frame, direction: FrameDirection):
@@ -97,8 +81,6 @@ class LiveCaptionTap(FrameProcessor):
         return " ".join(s.text.strip() for s in segs).strip()
 
     async def _loop(self):
-        import asyncio
-
         loop = asyncio.get_running_loop()
         last = ""
         while self._active:
@@ -119,8 +101,6 @@ class LiveCaptionTap(FrameProcessor):
                 await self._send({"type": "interim", "text": text})
 
     def _begin(self):
-        import asyncio
-
         if self._active or not self._enabled:
             return
         self._active = True

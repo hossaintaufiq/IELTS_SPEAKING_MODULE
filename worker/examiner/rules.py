@@ -9,18 +9,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Awaitable, Callable
 
+from worker.examiner.answered import _stem, already_answered, content_words
+from worker.examiner.speech import is_repeat_request
+from worker.examiner.vocab import unverified_echoes
+
 BANK_PATH = Path(__file__).resolve().parent.parent.parent / "question_bank" / "ielts_bank.json"
 
 EXAMINER = "Alex Morgan"
 
 # Timings in seconds
-TIMING = {
-    "part1": {"min": 240, "max": 300, "max_answer": 45},
-    "part2": {"prepare": 60, "speak": 120},
-    "part3": {"min": 240, "max": 300, "max_answer": 90},
-}
-
-PART1_OPENERS = ["what you do", "where you live", "your hometown"]
+TIMING = {"part2": {"prepare": 60, "speak": 120}}
 
 
 def time_of_day(hour: int) -> str:
@@ -39,9 +37,7 @@ SCRIPT = {
     "part2Topic": "Here is your topic. I'd like you to",
     "part2Start": ("All right? Remember you have one to two minutes for this, so don't worry if I stop you. I'll tell you when the "
                    "time is up. Can you start speaking now, please?"),
-    "startNow": "Can you start speaking now, please?",
     "part2Prompt": "Can you tell me about the topic you have been given?",
-    "part2Remind": "Remember, you have one to two minutes for this. Can you start speaking now, please?",
     "part2Time": "You still have time, so please take a moment and tell me about the topic.",
     "part2TimeMore": "You still have time, so please tell me a little more about it.",
     "moveOn": "Okay, thank you. Let's move on to the next question.",
@@ -157,10 +153,6 @@ class NextQuestion:
     facts: list[str] = field(default_factory=list)
     why: str = ""
 
-
-from worker.examiner.answered import already_answered, content_words  # noqa: E402
-from worker.examiner.vocab import unverified_echoes  # noqa: E402
-from worker.examiner.speech import is_repeat_request  # noqa: E402
 
 JsonLLM = Callable[[str, str], Awaitable["dict | None"]]
 
@@ -512,7 +504,6 @@ _GENERIC = ("people country countries year years life society change changes cha
 
 def aspect_words(question: str) -> list[str]:
     """Words that show what a question is about."""
-    from worker.examiner.answered import _stem
     generic = {_stem(w) for w in _GENERIC} | set(_GENERIC)
     return [w for w in (x.split("'")[0] for x in content_words(question)) if w and w not in generic and _stem(w) not in generic]
 
