@@ -27,16 +27,12 @@ progress logs, test reports, plans and experiments that were removed in the prod
 
 ## 3. Known issues and open risks
 
-Software bugs are listed in [`BUGS.md`](BUGS.md): no critical ones are open, but the fixes have not been tried with a real student. The wider
+Software bugs are listed in [`BUGS.md`](BUGS.md). **One critical bug is open**: a live test could not understand the speaker (B21). The wider
 issues and risks:
 
 | Issue | Detail |
 |---|---|
-| GPU memory is not given back after heavy load | Seen in both GPU tests. A restart frees it. A fix to the restart trigger was made after the last test and is not verified on a GPU. Not expected to trigger at 10 tests or fewer |
-| Slow-reply guard never triggers on its own | The 12 s limit is well above what the server measured (6.5 s) even when candidates waited 13 s. The session limit is the protection that works |
-| Some Part 3 questions assume things about the candidate | Examiner quality, found in live tests |
-| LLM questions fall back to scripted ones | 5 of 16 in one real test |
-| Real voices | Every load test used synthetic voices. Recognition accuracy on non-native speech has never been measured |
+| Real voices | Every load test used synthetic voices. Recognition accuracy on non-native speech has never been measured, and one live test failed (B21) |
 | Question bank | The company bank plus new topics and cue cards. The new ones need academic review |
 | Privacy | Server logs contain what candidates said and are not covered by the 30-day deletion of saved tests (the container setup limits log age). Whether student voices may be processed on a rented host is undecided |
 | One server | Tests stop while it is down or being updated (accepted, decision D10) |
@@ -71,6 +67,13 @@ Reply delay is the wait after the candidate finishes a sentence. It includes the
   must be installed last (the container and the setup script do this).
 
 Not measured: real voices under load, the long Part 2 talk under load, network delay from Bangladesh, any card other than the 3090 for load.
+
+### 1 December, after the fixes
+
+Another RTX 3090 (Poland, 12 vCPUs), recorded synthetic answers, voice limit 4. p95 reply delay: 6.8 s at 9, 7.3 s at 16, 15.3 s at 32,
+with no unanswered reply. GPU memory 18.8 GB up to 16 and 19.8 GB at 32 (21.0 GB without the limit). The server's own delay figure now
+tracks what candidates wait (14.6 s against 15.3 s at 32). In 30 simulated tests against the language model, 10.7% of its questions were
+replaced by scripted ones (about 26% before). Figures from different machines are not directly comparable.
 
 ## 5. Cost
 

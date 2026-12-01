@@ -310,10 +310,13 @@ def build_prompt(inp: NextQuestionInput, mode: str, test_id: str = "") -> str:
             'e.g. "Why do you think that is?" or "Can you give an example?".\n'
             "- Use plain, spoken, everyday English, the way a real examiner talks. Short sentences, common words. No jargon or report words "
             '(not "sustainable", "infrastructure", "initiatives", "implement", "overall quality of life").\n'
-            "- Mostly OPEN questions that begin with How, Why, What, In what ways, Which or What kinds of. Examples of the style: "
-            '"Why do people choose to travel by bus?", "How has that changed over the years?", "What are the main reasons for that?", '
-            '"In what ways is it different for older people?". At most one question in three may begin with "Do you think", '
+            "- Mostly OPEN questions that begin with How, What, In what ways, Which or What kinds of. Examples of the style: "
+            '"How common is that?", "Has that changed over the years?", "What do people think about that?", '
+            '"Is it different for older people?". At most one question in three may begin with "Do you think", '
             "so if a recent question did, do not.\n"
+            "- Take nothing for granted. Never say or imply that something is true, popular, changing, preferred or a problem unless "
+            'the candidate said so. Use "Why" only about something the candidate actually said; otherwise ask whether or how first '
+            '(first find out whether it happens or how people feel about it).\n'
             "- Each question must open a DIFFERENT aspect of the theme. Never ask again about the same thing as a recent question, "
             'even in other words (for example do not ask three times whether "preferences have changed").\n'
             "- Never name Dhaka, Bangladesh or any city or country. Say \"in your country\" or \"where you live\".\n"
@@ -527,7 +530,7 @@ async def why_not(say: str, inp: NextQuestionInput, llm: JsonLLM, repeat: bool =
 
 
 def retry_note(say: str, reason: str, part: int) -> str:
-    how = ("begin with How, Why, What, In what ways or Which, about a different aspect of the theme" if part == 3
+    how = ("begin with How, What, In what ways or Which, about a different aspect of the theme" if part == 3
            else "ask about something new on this topic, or pick another bank question")
     return f'\n\nYour previous question was not accepted ({reason}): "{say}". Write a DIFFERENT question: {how}.'
 
