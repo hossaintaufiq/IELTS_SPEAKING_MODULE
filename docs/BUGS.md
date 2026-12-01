@@ -25,6 +25,8 @@ The review was not exhaustive, and nothing here was tried with a real student.
 **Severity:** Critical = can spoil or invalidate a student's test, fix before any student uses it. High = clearly wrong behaviour students or
 operators will meet. Medium = wrong in some situations. Low = small or cosmetic.
 
+The four open bugs need a GPU or the real language model to reproduce, fix and verify.
+
 ## High
 
 ### B07
@@ -46,14 +48,16 @@ automatic restart did not trigger. A fix to its trigger was made afterwards and 
 
 ## Fixed
 
+Checked with the automated tests. B06 and B09 were also run with real speech models on a PC; none of the fixes has been tried on a GPU
+or with a real student.
+
 | ID | What was done |
 |---|---|
-| B20 | Dead code and out-of-date comments removed |
 | B01 | A normal answer is taken as "I want to finish", and the test can end. A finish request must be a whole sentence, and only a clear reply ends the test |
 | B02 | Normal answers count as off-topic questions, and the third ends the test. Only a turn that ends by asking the examiner something counts |
+| B03 | A student can skip through the whole test. next_part is ignored on browser token connections |
 | B04 | A normal answer is taken as "please repeat". A repeat request must be what the candidate said, not a word inside an answer |
 | B05 | "Sorry?" is accepted as the candidate's name, and repeat requests are ignored in some stages. Repeat requests work at every stage, and ordinary words are never taken as a name |
-| B03 | A student can skip through the whole test. next_part is ignored on browser token connections |
 | B06 | The examiner does nothing when the candidate goes silent. A silent candidate hears the question again, then the test moves on, and ends after three unanswered questions; the 16-minute limit applies everywhere |
 | B09 | The connection is not closed after the test, so the result is unavailable until the caller closes it. The service closes /v1/session with code 1000 after saving, and the result is available at once |
 | B10 | A crash loses every running test. Running tests are saved every 30 s, so a crash loses at most that much |
@@ -64,6 +68,7 @@ automatic restart did not trigger. A fix to its trigger was made afterwards and 
 | B17 | "Open log" in the monitor fails for older tests. Every test the monitor lists can be opened |
 | B18 | A device label is shown on the monitor without escaping. The device label is escaped before it is put into the page |
 | B19 | Seasonal topics are asked all year. Seasonal topics are only used in their season |
+| B20 | Dead code and out-of-date comments removed |
 
 ## Not listed here
 
