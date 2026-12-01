@@ -29,12 +29,18 @@ ssh -p PORT -i ~/.ssh/vast_ed25519 root@HOST -L 8081:localhost:8081
 cd /root/work/speaking-service && bash deploy/vast/setup_instance.sh
 ```
 
-Then wait for `Application startup complete` in `/root/work/vllm.log`, start the live test bench, and open
-`http://localhost:8081` on your PC (the SSH forward makes it a localhost page, which browsers allow to use the mic):
+The setup script starts the service itself (tmux session `web`). Wait for `Application startup complete` in `/root/work/vllm.log` and for
+`"ready": true` from `curl -s http://127.0.0.1:8080/health`, then open `http://localhost:8081` on your PC (the SSH forward makes it a
+localhost page, which browsers allow to use the mic).
+
+To restart the service (for example after changing `/root/work/origins.env`):
 
 ```
-cd /root/work/speaking-service && SERVICE_API_KEYS=<key> MONITOR_KEY=<key> HOST=0.0.0.0 PORT=8080 python -m worker.server
+tmux kill-session -t web
+tmux new-session -d -s web /root/work/start_web.sh
 ```
+
+Do not start `python -m worker.server` by hand: `start_web.sh` loads the three keys it needs from `/root/work/keys.env`.
 
 The server has two ports. **8080 is public**: only `/v1/...` and `/health`. **8081 is internal** (loopback only): the test bench page, its
 microphone socket, the monitor and the logs, so it is reached through the SSH forward above and never exposed. `setup_instance.sh` starts
