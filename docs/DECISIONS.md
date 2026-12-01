@@ -53,6 +53,10 @@ Removed: the automated tests, the experiments (D8's `experiments/` folder), the 
 `GpuProvisioner` of D2, so D2 no longer describes code), unused modules, benchmark scripts and dated notes. Findings are kept in
 `PROJECT_SUMMARY.md` and the files remain in git history. The accepted cost: changes are no longer checked automatically.
 
+## D12: The automated tests are back (2026-12-01)
+Supersedes the part of D11 that removed them: fixing bugs without tests is not safe. Every bug fix adds a test. Tests of code that D11
+removed stay removed.
+
 ## Open decisions
 
 | Question | Current assumption | Owner |

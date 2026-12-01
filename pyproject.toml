@@ -8,3 +8,7 @@ dependencies = []
 [project.optional-dependencies]
 # pinned versions: deploy/docker/requirements.txt
 worker = ["pipecat-ai==0.0.108", "faster-whisper", "kokoro-onnx", "openai"]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
