@@ -13,8 +13,18 @@ As of **1 December 2026, end of day**. Read this first when work resumes; update
 | B14 (`fix/b14-part3-assumptions`) | **Pushed, not merged** |
 | This document (`docs/latest-status`) | Pushed, not merged. Contains everything above |
 
-Merge in the order of the table: B07, B15, B14, then this document. Pull request descriptions are saved on the development PC in
-`.git/pr-drafts/` (files 18 to 20). After merging, delete the merged branches.
+**One pull request from `docs/latest-status` brings in B07, B15, B14 and this document** (each repository). Separate pull requests, merged
+in that order, work too. Descriptions are saved on the development PC in `.git/pr-drafts/` (files 18 to 21). After merging, delete the
+merged branches, including the three fix branches.
+
+### What that pull request changes
+
+| Fix | Change | Files |
+|---|---|---|
+| B07 | At most 4 sentences are turned into speech at once (`KOKORO_MAX_CONCURRENT`) | `worker/tts.py` |
+| B15 | A rejected model question gets one retry; "why" follow-ups, theme words and place names are no longer wrongly rejected | `worker/examiner/rules.py`, `vocab.py` |
+| B14 | Part 3 instructions forbid taking things for granted | `worker/examiner/rules.py` |
+| Documents | Bug list, summary, examiner rules, README and this file | `docs/`, `README.md` |
 
 ## 2. What was measured on 1 December
 
