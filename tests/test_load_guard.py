@@ -360,3 +360,40 @@ def test_the_service_reads_the_clean_level_before_it_says_it_is_ready(monkeypatc
     asyncio.run(go())
     assert ready == {"done": True, "error": ""} and g.baseline_mb == 17_000
     assert seen == [False]
+
+
+def test_the_reply_delay_runs_from_the_end_of_speech_to_the_examiners_voice(monkeypatch, tmp_path):
+    from tests.test_finish_offtopic import make
+    from tests.test_listening import to_part1
+
+    monkeypatch.setattr(sess, "RUNS", tmp_path)
+    now, delays = [50.0], []
+
+    async def go():
+        s = make()
+        s.clock = lambda: now[0]
+        await to_part1(s)
+        real = s.on_latency
+
+        async def record(seconds):
+            delays.append(round(seconds, 1))
+            await real(seconds)
+
+        s.on_latency = record
+        s.vad_started()
+        s.vad_stopped()
+        s.voice_ended()
+        now[0] += 1.5                                  # the speech is being transcribed
+        s.vad_stopped()                                # a later "stopped" signal must not restart the clock
+        await s.on_candidate_turn("I live in a small house near the river.")
+        now[0] += 2.0
+        await s.settle()
+        now[0] += 0.5
+        await s.on_audio()
+        await s.on_audio()                             # later pieces of the same line are not counted again
+        await s.say("A line nobody asked for.")
+        now[0] += 9
+        await s.on_audio()
+
+    asyncio.run(go())
+    assert delays == [4.0]

@@ -77,7 +77,7 @@ def build_task(websocket, cfg: WorkerConfig, session):
         transport.input(),
         LiveCaptionTap(websocket.send_json, model_name=cfg.caption_model, device=cfg.whisper_device,
                        compute_type=cfg.whisper_compute_type,
-                       on_start=session.vad_started, on_stop=session.vad_stopped),
+                       on_start=session.vad_started, on_stop=session.vad_stopped, on_voice_end=session.voice_ended),
         stt,
         user_agg,
         tts,

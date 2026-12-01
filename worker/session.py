@@ -202,6 +202,8 @@ class ExamSession:
         self._run_path: Path | None = None
         self._last_loud_at = -1e9
         self._last_voice_at = -1e9
+        self._voice_ended_at: float | None = None  # when the candidate last stopped speaking
+        self._reply_since: float | None = None     # the same, for the answer being replied to
 
     # Events and run log
     def listening_blocked(self) -> bool:
@@ -314,6 +316,15 @@ class ExamSession:
         self._user_active = False
         self._last_voice_at = self.clock()
 
+    def voice_ended(self) -> None:
+        self._voice_ended_at = self.clock()
+
+    async def on_audio(self) -> None:
+        """Examiner audio arrived: record how long the candidate waited for this reply."""
+        if self._reply_since is not None:
+            waited, self._reply_since = self.clock() - self._reply_since, None
+            await self.on_latency(waited)
+
     def _speaking_now(self) -> bool:
         # Loud audio also counts, as long talks send no new signal.
         return self._user_active and self.clock() - max(self._user_active_since, self._last_loud_at) < STUCK_VOICE_S
@@ -415,6 +426,7 @@ class ExamSession:
         if not text or self.phase == DONE:
             return
         self._responding = True
+        self._reply_since, self._voice_ended_at = self._voice_ended_at, None
         try:
             async with self._lock:
                 await self._respond(text)
