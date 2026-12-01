@@ -5,7 +5,7 @@ import pytest
 
 import worker.session as sess
 from worker.examiner.intents import finish_answer, is_finish_request
-from worker.examiner.speech import is_off_topic_question
+from worker.examiner.speech import is_off_topic_question, is_repeat_request
 from tests.test_finish_offtopic import ASK, make, say
 from tests.test_listening import spoken, to_part1
 
@@ -98,3 +98,34 @@ def test_three_honest_answers_do_not_end_the_test():
 
     s = asyncio.run(go())
     assert s.off_topic_count == 0 and s.phase == "part1"
+
+
+# B04: asking for a repeat
+@pytest.mark.parametrize("answer", [
+    "My friend felt sorry for me.", "The cars there are too fast.", "I didn't understand maths when I was young.",
+    "Sometimes my mother asks me to repeat things.", "Sorry, I'm from Dhaka.", "I'm sorry, I don't know.",
+    "I like to go there once again every year.", "It was not clear to me why people left.",
+])
+def test_answers_with_repeat_words_are_not_repeat_requests(answer):
+    assert not is_repeat_request(answer)
+
+
+@pytest.mark.parametrize("request_", [
+    "Sorry?", "Pardon me?", "Excuse me, sir?", "Sorry, can you repeat the question, I was not listening.",
+    "Could you say that again, please?", "I'm sorry, I didn't understand the question.", "What does hobby mean?",
+    "Can you explain the question?", "Sorry, what?", "Can you speak more slowly?",
+])
+def test_repeat_requests_are_still_detected(request_):
+    assert is_repeat_request(request_)
+
+
+def test_an_answer_with_sorry_in_it_moves_to_the_next_question():
+    async def go():
+        s = make()
+        await to_part1(s)
+        first = s.last_question
+        await say(s, "My friend felt sorry for me.")
+        return s, first
+
+    s, first = asyncio.run(go())
+    assert spoken(s)[-1] != first
