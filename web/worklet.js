@@ -4,6 +4,8 @@ class MicProcessor extends AudioWorkletProcessor {
     super();
     this.ratio = sampleRate / 16000;
     this.pos = 0;
+    this.sum = 0;
+    this.count = 0;
     this.buf = [];
   }
   process(inputs) {
@@ -12,10 +14,11 @@ class MicProcessor extends AudioWorkletProcessor {
     // average and downsample
     for (let i = 0; i < ch.length; i++) {
       this.pos += 1;
-      this.acc = (this.acc || 0) + ch[i];
+      this.sum += ch[i];
+      this.count += 1;
       if (this.pos >= this.ratio) {
-        this.buf.push(this.acc / this.pos);
-        this.acc = 0; this.pos -= this.ratio;
+        this.buf.push(this.sum / this.count);  // average of the samples taken
+        this.sum = 0; this.count = 0; this.pos -= this.ratio;
       }
     }
     while (this.buf.length >= 640) {  // 640 samples = 40 ms
