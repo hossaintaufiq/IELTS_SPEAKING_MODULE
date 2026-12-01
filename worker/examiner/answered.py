@@ -3,8 +3,24 @@ from __future__ import annotations
 
 import re
 
-_TIME_QUESTION = re.compile(r"\bwhat time\b|\bwhen do you (?:usually |normally )?(?:get up|wake up|go to bed|go to sleep|start|finish)\b", re.I)
-_CLOCK_TIME = re.compile(r"\b\d{1,2}(?::\d{2})?\s*(?:a\.?\s?m\.?|p\.?\s?m\.?|o'?clock)|\bat \d{1,2}(?::\d{2})?\b", re.I)
+_TIME_QUESTION = re.compile(r"\bwhat time\b|\bwhen do you\b", re.I)
+_CLOCK_TIME = re.compile(r"\b\d{1,2}(?::\d{2})?\s*(?:am\b|pm\b|o'?clock)|\bat \d{1,2}(?::\d{2})?\b", re.I)
+# A time only answers a question about the same activity
+_ACTIVITIES = [re.compile(rf"\b(?:{words})\b", re.I) for words in (
+    r"(?:get|gets|got|getting|wake|wakes|woke|waking) up",
+    r"(?:go|goes|went|going) to (?:bed|sleep)|sleeps?|slept|bedtime",
+    r"starts?|started|starting|begins?|began",
+    r"finish(?:es|ed|ing)?|ends?|ended",
+)]
+
+
+def _time_given(question: str, said: str) -> bool:
+    """True if one clause of what they said gives a clock time for the activity asked about."""
+    asked = [a for a in _ACTIVITIES if a.search(question)]
+    said = re.sub(r"\b([ap])\.\s?m\.?", r"\1m", said, flags=re.I)
+    parts = re.split(r"[.!?,;]|\b(?:and|but|then)\b", said)
+    return any(_CLOCK_TIME.search(p) and any(a.search(p) for a in asked) for p in parts)
+
 
 _STOP = set("""what when where which who whom whose why how does have your with like would could should ever much many some thing
   things kind most other more than that this those these they them from been into about there their usually often really
@@ -29,7 +45,7 @@ def already_answered(question: str, candidate_text: str) -> bool:
     """True if their words clearly cover the question."""
     if not candidate_text.strip():
         return False
-    if _TIME_QUESTION.search(question) and _CLOCK_TIME.search(candidate_text):
+    if _TIME_QUESTION.search(question) and _time_given(question, candidate_text):
         return True
     q = content_words(question)
     if len(q) < MIN_WORDS:

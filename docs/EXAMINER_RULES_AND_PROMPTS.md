@@ -310,7 +310,7 @@ A question from the LLM is spoken only if all of these pass. If not, the examine
 
 ### "Already answered" check (`worker/examiner/answered.py`)
 
-- A "what time..." question is treated as answered if the candidate has said a clock time ("6 a.m.", "at 7").
+- A "what time..." question is treated as answered if the candidate has given a clock time for the **same activity** (getting up, going to bed, starting, finishing): "I wake up at 6 a.m." answers "What time do you get up?" but not "What time do you go to bed?".
 - Otherwise a question is treated as answered if it has at least 3 content words and at least 60% of them already appear in what the candidate said (simple stemming, common words ignored).
 - The check is cautious on purpose: wrongly skipping a question costs less than asking it twice.
 
