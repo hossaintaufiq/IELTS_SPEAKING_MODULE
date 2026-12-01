@@ -23,7 +23,7 @@ from worker import load_guard
 from worker.examiner.pacing import wait_seconds
 from worker.examiner.rules import SCRIPT, NextQuestionInput
 from worker.examiner.vocab import unverified_echoes
-from worker.examiner.speech import (extract_call_name, is_noise, is_off_topic_question, is_repeat_request,
+from worker.examiner.speech import (NOT_NAMES, extract_call_name, is_noise, is_off_topic_question, is_repeat_request,
                                     strip_foreign)
 
 RUNS = Path(__file__).resolve().parent.parent / "runs"
@@ -93,10 +93,11 @@ def _grounded(question: str, talk: str, card: str) -> bool:
 def extract_name(text: str) -> str:
     """The name to call the candidate, or "" if unsure."""
     m = re.search(r"(?:call me|my name is|i am|i'm|it's|this is)\s+([A-Za-z][A-Za-z'-]+)", text, re.I)
-    if m:
+    if m and m.group(1).lower() not in NOT_NAMES:
         return m.group(1).capitalize()
     words = re.findall(r"[A-Za-z][A-Za-z'-]*", text)
-    return words[0].capitalize() if 0 < len(words) <= 2 else ""
+    names = [w for w in words if w.lower() not in NOT_NAMES]
+    return names[0].capitalize() if len(words) <= 4 and 0 < len(names) <= 2 else ""
 
 
 class ExamSession:
@@ -471,7 +472,7 @@ class ExamSession:
             await self._answer_finish_question(text)
         elif is_finish_request(text) and p not in (DONE, PART2_PREP):
             await self._ask_to_finish()
-        elif p in (PART1, PART3) and is_repeat_request(text) and self.last_question:
+        elif p not in (PART2_PREP, DONE) and is_repeat_request(text) and self.last_question:
             await self.repeat_question()
         elif p in (INTRO, NAME, PART1, PART2_FOLLOWUP, PART3) and not gave_name and self.last_question \
                 and is_off_topic_question(text):
@@ -624,6 +625,7 @@ class ExamSession:
     # Part 2
     async def start_part2_intro(self) -> None:
         await self.set_phase(PART2_INTRO)
+        self.last_question = SCRIPT["part2Intro"]
         await self.say("Thank you. " + SCRIPT["part2Intro"])
 
     async def show_card(self) -> None:

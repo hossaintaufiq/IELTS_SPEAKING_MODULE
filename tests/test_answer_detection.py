@@ -5,7 +5,9 @@ import pytest
 
 import worker.session as sess
 from worker.examiner.intents import finish_answer, is_finish_request
+from worker.examiner.rules import SCRIPT
 from worker.examiner.speech import is_off_topic_question, is_repeat_request
+from worker.session import extract_name
 from tests.test_finish_offtopic import ASK, make, say
 from tests.test_listening import spoken, to_part1
 
@@ -129,3 +131,30 @@ def test_an_answer_with_sorry_in_it_moves_to_the_next_question():
 
     s, first = asyncio.run(go())
     assert spoken(s)[-1] != first
+
+
+# B05: names, and repeat requests at every stage
+@pytest.mark.parametrize("said,name", [
+    ("Just Rahim.", "Rahim"), ("Rahim, please.", "Rahim"), ("Hello, Rahim", "Rahim"), ("Sorry?", ""), ("Pardon?", ""),
+    ("I don't know.", ""), ("Yes sir.", ""), ("I am fine.", ""), ("Call me later", ""),
+])
+def test_only_names_are_taken_as_names(said, name):
+    assert extract_name(said) == name
+
+
+@pytest.mark.parametrize("phase", ["intro", "name", "part2_intro", "part2_followup"])
+def test_asking_to_repeat_repeats_the_line_and_stays_in_the_stage(phase):
+    async def go():
+        s = make()
+        s.started, s.muted = True, False
+        if phase == "part2_intro":
+            await s.start_part2_intro()
+        else:
+            await s.set_phase(phase)
+            s.last_question = "What did you enjoy most?"
+        await say(s, "Sorry, can you repeat that?")
+        return s
+
+    s = asyncio.run(go())
+    expected = SCRIPT["part2Intro"] if phase == "part2_intro" else "What did you enjoy most?"
+    assert spoken(s)[-1] == expected and s.phase == phase and not s.name
