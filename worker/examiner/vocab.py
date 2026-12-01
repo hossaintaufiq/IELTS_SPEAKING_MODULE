@@ -11,7 +11,8 @@ MIN_LETTERS = 4
 LOCAL = """bangladesh bangladeshi bangla dhaka chattogram chittagong sylhet rajshahi khulna barishal sundarbans rickshaw eid pohela boishakh
 brac buet mirpur dhanmondi gulshan uttara mohammadpur narayanganj gazipur mymensingh comilla cumilla biryani fuchka pitha bhorta khichuri
 hilsa puja ramadan metro bkash bashundhara banani motijheel farmgate savar minar ekushey kacchi tehari lungi panjabi adda
-waterlogging loadshedding monsoon cyclone kichuri khichri ilish hilsha phuchka fuska chotpoti haleem borhani kabaddi kabadi jamdani nakshi dhaka's""".split()
+waterlogging loadshedding monsoon cyclone kichuri khichri ilish hilsha phuchka fuska chotpoti haleem borhani kabaddi kabadi jamdani nakshi dhaka's padma meghna jamuna buriganga brahmaputra karnaphuli teesta surma bazar sadarghat
+hatirjheel lalbagh kuakata sajek rangamati bandarban baul""".split()
 
 _known: set[str] | None = None
 
