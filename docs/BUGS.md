@@ -17,7 +17,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 
 | ID | Severity | Bug | Confirmed |
 |---|---|---|---|
-| [B03](#b03) | Critical | A student can skip through the whole test | Reproduced |
 | [B06](#b06) | High | The examiner does nothing when the candidate goes silent | Reproduced |
 | [B07](#b07) | High | GPU memory is not given back after heavy load | Measured |
 | [B08](#b08) | Medium | The slow-reply overload guard never triggers | Measured |
@@ -35,16 +34,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 
 **Severity:** Critical = can spoil or invalidate a student's test, fix before any student uses it. High = clearly wrong behaviour students or
 operators will meet. Medium = wrong in some situations. Low = small or cosmetic.
-
-## Critical
-
-### B03
-**A student can skip through the whole test.** Reproduced on `/v1/session` (mock mode, API key connection): sending `next_part` repeatedly
-went from the introduction to the end. Browser token connections use the same handler (from code).
-
-- **Cause:** `next_part`, meant for testing only, is accepted from every connection (`handle_control` in `worker/session.py`).
-- **Fix idea:** refuse it on browser token connections. The load test and `eval/ws_flow.py` use it, so keep it for API key and bench
-  connections.
 
 ## High
 
@@ -124,6 +113,7 @@ From code: topics marked monsoon, summer or winter in the question bank are chos
 | B02 | Normal answers count as off-topic questions, and the third ends the test. Only a turn that ends by asking the examiner something counts |
 | B04 | A normal answer is taken as "please repeat". A repeat request must be what the candidate said, not a word inside an answer |
 | B05 | "Sorry?" is accepted as the candidate's name, and repeat requests are ignored in some stages. Repeat requests work at every stage, and ordinary words are never taken as a name |
+| B03 | A student can skip through the whole test. next_part is ignored on browser token connections |
 
 ## Not listed here
 

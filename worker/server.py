@@ -308,6 +308,7 @@ async def ws_endpoint(websocket: WebSocket):
         await websocket.close(code=1013, reason=decision.message)
         return
     session = ExamSession(send=websocket.send_json)
+    session.can_skip = True
     session.device = (websocket.query_params.get("device") or "")[:40]
     await _serve(websocket, session)
 
@@ -388,6 +389,7 @@ async def v1_session(websocket: WebSocket):
         return
     session = ExamSession(send=websocket.send_json, hour=hour)
     session.external_user_id = external
+    session.can_skip = claims is None
     session.device = (params.get("device") or "")[:40]
     await _serve(websocket, session, service=True)
 
