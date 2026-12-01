@@ -456,7 +456,7 @@ Only turns of 14 words or fewer count, and only their **last sentence**: it must
 
 ### Requests to repeat or explain (the only way a question is repeated)
 
-Twelve words or fewer, matching: `\b(sorry|pardon|repeat|say (?:that|it) again|once more|come again|didn'?t (?:hear|catch|get|understand)|did not (?:hear|catch|understand)|can'?t hear|what do you mean|what was (?:the|that)|could you (?:say|repeat)|can you (?:say|repeat)|i don'?t understand|not clear|what did you say|excuse me|pardon me|once again|again please|one more time|speak (?:more )?slowly|slowly please|slow down|too fast|i (?:can'?t|cannot|could not|couldn'?t) (?:hear|understand|catch)|what is the meaning|what does (?:it|that|this) mean|meaning of (?:this|that|the question))\b` (also a bare "what?" / "huh?"). In Part 1 the question is repeated word for word; in Part 3 it is rephrased in simpler words (section 3).
+The request must be what the candidate said: "Sorry?", "Pardon", "Can you repeat that?", "I didn't hear the question", "What do you mean?", "What does hobby mean?", "Please speak slowly", "What?". Polite words are ignored. "Can you repeat ..." also counts with other words around it. "My friend felt sorry for me" or "The cars are too fast" are ordinary answers. In Part 1 the question is repeated word for word; in Part 3 it is rephrased in simpler words (section 3). The patterns are in `worker/examiner/speech.py`.
 
 ## 11. Speech recognition and voice settings
 
