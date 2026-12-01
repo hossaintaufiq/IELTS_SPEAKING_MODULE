@@ -9,7 +9,7 @@ from collections import deque
 from pathlib import Path
 
 STARTED = time.time()
-SLOW_REPLY_S = float(os.getenv("MONITOR_SLOW_S", "3.0"))
+SLOW_REPLY_S = float(os.getenv("MONITOR_SLOW_S", "8.0"))
 RECENT_RUNS = 100
 
 
