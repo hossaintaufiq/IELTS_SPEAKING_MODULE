@@ -1,6 +1,6 @@
 # Publishing the service: a real address with https
 
-Goal (roadmap Day 1, step 6): `https://speaking-staging.<domain>/health` answers from the internet, with a valid certificate, and nothing but `/v1` and `/health` is reachable there.
+Goal: `https://speaking-staging.<domain>/health` answers from the internet, with a valid certificate, and nothing but `/v1` and `/health` is reachable there.
 
 The GPU box is rented (vast.ai) and has no fixed address, no certificate, and its ports are not open to the internet. A **Cloudflare named tunnel** fixes all three: the box makes an outbound connection to Cloudflare, Cloudflare serves `https://<hostname>` with its own certificate (renewed automatically) and passes requests down the tunnel to the service. WebSockets work through it (uvicorn pings every 20 s, so the connection is never idle for Cloudflare's 100 s limit).
 
@@ -51,5 +51,5 @@ Without a domain only a quick tunnel (random `trycloudflare.com` address) is pos
 
 ## Not covered by this
 
-- **Privacy of student voices.** TLS ends at Cloudflare and again at our box: the traffic is encrypted on the internet, but the rented machine's owner could in principle read what runs on it. Whether voices may be processed on a marketplace host is an open decision (see the risk list in `docs/ROADMAP_2_DAYS.md`).
+- **Privacy of student voices.** TLS ends at Cloudflare and again at our box: the traffic is encrypted on the internet, but the rented machine's owner could in principle read what runs on it. Whether voices may be processed on a marketplace host is an open decision (see `docs/PROJECT_SUMMARY.md`, section 3).
 - **DDoS and rate limits.** Cloudflare's free tier absorbs ordinary floods, and `MAX_SESSIONS` plus the overload guard bound GPU use, but there is no per-caller rate limit yet (contract section 5).

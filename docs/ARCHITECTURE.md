@@ -1,38 +1,42 @@
 # Architecture
 
-Diagrams (system, lease/session lifecycle, one live turn, rollout, open decisions):
-Whimsical board "IELTS Speaking Service - Architecture & Plan" in the Edumax Labs workspace (Shared section):
-https://whimsical.com/DH9KKjvdcwEWYpGkVubkjh
+One service on one GPU server, packaged as one container (decisions D7 and D10). The company's website (ieltsup) uses it the way it would use
+a speech provider: one WebSocket per test, one API key. ieltsup keeps booking, sign-in, proctoring and its own test records.
 
-## Shape
+## Parts
 
-Two parts, one codebase:
+| Part | Where | Job |
+|---|---|---|
+| Language model | vLLM, its own process, Qwen2.5-7B-Instruct-AWQ | Writes follow-up and discussion questions, behind an OpenAI-compatible address on the same server |
+| Speech recognition | faster-whisper, in the service | Final transcripts and live captions |
+| Voice | Kokoro, in the service | The examiner's speech |
+| Voice pipeline | Pipecat (`worker/pipeline.py`) | Audio in, voice activity detection, recognition, voice, audio out |
+| Exam rules | `worker/session.py`, `worker/examiner/` | The three parts, timing, which question comes next, what the examiner refuses to do |
+| API and server | `worker/server.py`, `public.py`, `tokens.py`, `service_api.py` | `/v1`, `/health`, browser tokens, allowed websites, saved results |
+| Safety and upkeep | `worker/load_guard.py`, `retention.py`, `monitor.py` | Refuses new tests when overloaded, deletes old tests, monitoring page |
+| Supervisor | `deploy/docker/supervisor.py` | Starts the language model, then the service, and restarts either one |
 
-- **Control plane** (always on, small CPU box): FastAPI gateway and WebSocket, lease/capacity manager, session orchestrator, question bank, Postgres, Redis, Celery assessment jobs.
-- **GPU worker** (inference only): VAD + faster-whisper (STT), LLM via vLLM, Kokoro (TTS), wired with Pipecat.
+## Network
 
-The Node app talks to the control plane only. Students connect their audio WebSocket to the control plane with a short-lived signed token.
+| Port | Serves | Reachable from |
+|---|---|---|
+| 8080 (public) | `/v1/...` and `/health` only | The internet, through https (Cloudflare tunnel or a web server on the same machine) |
+| 8081 (internal) | Test bench page and `/ws`, `/monitor`, run log, server log | The server itself only (SSH tunnel) |
 
-## Repository layout
+ieltsup's server asks `POST /v1/tokens` for a one-use token; the student's browser opens `/v1/session` with it. No API key reaches a browser.
 
-```
-(repo root)
-  control_plane/          FastAPI app, leases, sessions
-    gpu_provisioner/      GpuProvisioner interface + implementations
-  worker/                 Pipecat pipeline per session
-    examiner/             test flow state machine, prompts
-  assessment/             post-test scoring jobs
-  question_bank/          questions, cue cards, pre-rendered audio
-  models/                 model serving config and download scripts
-  eval/                   metrics, datasets, benchmark and load-test scripts
-  db/                     schema and migrations
-  deploy/                 Docker Compose, GPU image
-  docs/                   this folder
-  tests/
-  experiments/            earlier experiments, not part of the service (nothing here imports them)
-```
+## One turn of a test
 
-## Live turn (target)
+Candidate audio, then voice activity detection, then the transcript. The examiner waits for the candidate to finish (the wait adapts to the
+answer), the exam rules pick the next line (fixed script, question bank, or a checked language model question with a bank fallback), and the
+voice speaks it. If the language model is unavailable, tests continue with bank questions.
 
-Student audio -> VAD end-of-turn -> faster-whisper transcript with word timestamps -> orchestrator.
-Scripted phases play pre-rendered audio. LLM phases stream the first sentence to Kokoro as soon as it exists. Target: first audio under 2 s (unmeasured on GPU).
+## Data
+
+Each test leaves a record (`runs/run_*.json`, with the transcript) and the candidate's recording (`.wav`). Both are deleted after
+`RETENTION_DAYS` (default 30). There is no database.
+
+## Earlier design
+
+The first plan had a separate control plane with leases, a database and a job queue. It was not built. Its diagrams are on the Whimsical board
+"IELTS Speaking Service - Architecture & Plan" (Edumax Labs workspace): https://whimsical.com/DH9KKjvdcwEWYpGkVubkjh

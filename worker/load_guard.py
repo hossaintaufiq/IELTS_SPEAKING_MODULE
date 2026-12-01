@@ -1,6 +1,6 @@
 """Overload safety: say "not now" before the GPU is in trouble, instead of letting the examiner go quiet.
 
-The first GPU test (docs/GPU_TEST_2026-11-24.md) showed what overload looks like on one 24 GB card: up to about 26 tests at once nothing
+The first GPU test (2026-11-24, docs/PROJECT_SUMMARY.md) showed what overload looks like on one 24 GB card: up to about 26 tests at once nothing
 failed; at 29 the reply delay doubled and GPU memory reached 23.6 of 24 GB; from 32 the examiner stopped answering about half the answers
 while the sessions stayed connected. Afterwards GPU memory stayed at 23 GB with no test running, and the next test was slower.
 

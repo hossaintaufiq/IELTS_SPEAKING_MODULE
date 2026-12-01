@@ -35,7 +35,7 @@ from pathlib import Path
 RATE, CHUNK = 16000, 640           # 16 kHz, 40 ms of audio per message, like the browser
 
 
-# ---- pure parts (tested) -------------------------------------------------------------------------------
+# ---- pure parts ---------------------------------------------------------------------------------------
 def percentile(values: list[float], p: float) -> float | None:
     """Nearest-rank percentile, p in 0-100; None for no data."""
     if not values:

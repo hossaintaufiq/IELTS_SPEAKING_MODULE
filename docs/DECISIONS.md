@@ -13,7 +13,7 @@ Pipecat (BSD-2, Python) is the framework for the live voice pipeline. Hugging Fa
 
 ## D4: Model stack (2026-11-21), provisional
 - STT: faster-whisper (model size to be chosen on real non-native speech).
-- TTS: Kokoro-82M (see `docs/TTS_Tuning_and_Decisions.md`).
+- TTS: Kokoro-82M (see `PROJECT_SUMMARY.md`, section 7).
 - LLM: an open model served with vLLM behind an OpenAI-compatible endpoint. Model chosen by evaluation, not by benchmark rankings. Ollama is for development only.
 - No fine-tuning until prompts and a good base model show a specific gap.
 
@@ -42,10 +42,16 @@ policy (its answer in `API_CONTRACT_V1.md`, section 7). The owner of this repo c
 Server logs also contain what candidates said and are not covered by this: limiting them belongs to how the service is run.
 
 ## D10: One GPU server, one container (2026-11-26)
-At most 10 students at once, almost all day (owner of this repo). One 24 GB GPU holds that (`GPU_TEST_2026-11-26.md`), so the service runs
+At most 10 students at once, almost all day (owner of this repo). One 24 GB GPU holds that (`PROJECT_SUMMARY.md`, section 4), so the service runs
 as one container on one server: a small supervisor starts the language model, then the service, and restarts either (`deploy/docker/`).
 No Kubernetes and no second server for now; the accepted cost is that tests stop while the server is down or being updated. The same image
 can go to Kubernetes later.
+
+## D11: The repository holds only what runs the service or is needed to run it (2026-12-01)
+For production the repository keeps the service, its question bank, the deployment files, the operational checks and current documents.
+Removed: the automated tests, the experiments (D8's `experiments/` folder), the control-plane and scoring skeletons (including the
+`GpuProvisioner` of D2, so D2 no longer describes code), unused modules, benchmark scripts and dated notes. Findings are kept in
+`PROJECT_SUMMARY.md` and the files remain in git history. The accepted cost: changes are no longer checked automatically.
 
 ## Open decisions
 

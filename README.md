@@ -1,27 +1,49 @@
 # Speaking Service
 
-Fully local IELTS Speaking test service: an AI examiner that speaks, listens and produces estimated practice feedback. Runs on GPU servers, called by the company's Node app over an API. See `docs/`.
+Self-hosted IELTS Speaking practice service: an AI examiner that speaks, listens and runs the three parts of the test. It runs on one GPU
+server and is called by the company's website (ieltsup) over an API. No external AI APIs are used. It is practice material, never an
+official IELTS score; scoring is not built yet.
 
-- `docs/PROGRESS.md`: what is done, next and blocked (update with every change)
-- `docs/DECISIONS.md`: why we chose what we chose, plus open questions
-- `docs/ARCHITECTURE.md`: shape and diagram link
-- `docs/API_CONTRACT_V1.md`: the service API for the ieltsup server (`API_CONTRACT.md` is the superseded v0 draft)
+**Start with [`docs/PROJECT_SUMMARY.md`](docs/PROJECT_SUMMARY.md)** for what works, what has not been verified and what comes next.
+
+## Documents
+
+| Document | What it covers |
+|---|---|
+| [`PROJECT_SUMMARY.md`](docs/PROJECT_SUMMARY.md) | Status, next steps, known issues, measured performance, history |
+| [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) | How the service is put together |
+| [`API_CONTRACT_V1.md`](docs/API_CONTRACT_V1.md) | The API for the ieltsup server |
+| [`EXAMINER_RULES_AND_PROMPTS.md`](docs/EXAMINER_RULES_AND_PROMPTS.md) | What the examiner says, asks, waits for and refuses |
+| [`DEPLOY_SERVER.md`](docs/DEPLOY_SERVER.md) | Running it on a GPU server |
+| [`DEPLOY_PUBLIC.md`](docs/DEPLOY_PUBLIC.md) | Giving it a public https address |
+| [`GPU_PROVIDER_PRICING.md`](docs/GPU_PROVIDER_PRICING.md) | Hosting options and cost |
+| [`DECISIONS.md`](docs/DECISIONS.md) | Why we chose what we chose, and open questions |
 
 ## Repository layout
 
-This repository is the speaking service. Run everything from the repo root (`python -m worker.server`, `python -m eval.load_test`, `pytest`).
-
 | Folder | What it is |
 |---|---|
-| `worker/` | The live test: examiner rules, speech recognition, voice, the server and the service API |
-| `control_plane/`, `assessment/` | Capacity/lease skeleton and post-test scoring (not finished) |
-| `web/` | The test bench page, the run-log page and the monitoring page |
-| `question_bank/` | Questions and cue cards |
-| `eval/` | Benchmarks and the load test |
-| `deploy/` | Renting and setting up the GPU box, and putting the public port on the internet (`deploy/public/`, `docs/DEPLOY_PUBLIC.md`) |
-| `docs/` | Contract, decisions, architecture, progress, the examiner's rules and prompts |
-| `tests/` | The test suite |
-| `experiments/` | Earlier experiments (numbered studies, a GPT live voice sample, the browser TTS and STT labs). Not part of the service; nothing here imports them. |
+| `worker/` | The service: examiner rules, speech recognition, voice, server and API |
+| `web/` | Test bench page, run log and monitoring page (internal port) |
+| `question_bank/` | Questions, cue cards and the list of words the examiner may repeat |
+| `deploy/docker/` | The container image, compose file and supervisor |
+| `deploy/public/` | Tunnel script for the public address |
+| `deploy/vast/` | Renting and setting up a temporary GPU box for tests |
+| `deploy/local/` | Running the service on a developer PC without a GPU |
+| `eval/` | Operational checks: load test, public address check and the scripted candidates they use |
+| `docs/` | The documents above |
+
+## Local development
+
+Run everything from the repository root, in a Python 3.10 to 3.12 environment with the packages in `deploy/docker/requirements.txt`.
+
+```
+python deploy/local/run_local.py mock     # no models: the examiner "speaks" beeps, to try screens and messages
+python deploy/local/run_local.py voice    # speech recognition and voice on the CPU (needs the Kokoro files in .model-cache/)
+```
+
+Both serve `http://localhost:8080` (public: `/v1`, `/health`) and `http://localhost:8081` (internal: test bench, monitor, logs). Keys are
+created once in `deploy/local/.env`. The CPU mode is slow and says nothing about quality or capacity.
 
 ## Running on a server
 
@@ -124,7 +146,7 @@ Give port 8080 an https address before anyone outside the server uses it (`docs/
 | `MAX_SESSIONS` | Tests allowed at once (default 6). Over that, a new test is refused with close code 1013. Kept at or below `SAFE_MAX_SESSIONS` (default 20; the 24 GB card broke at 29). `ALLOW_UNSAFE_MAX_SESSIONS=1` lifts the ceiling, for the load test that looks for the breaking point. |
 | `GPU_MIN_FREE_MB` | A new test is refused ("Server is busy", close 1013) while less than this much GPU memory is free (default 1500). Read with `nvidia-smi` every `GPU_POLL_S` seconds (default 5); with no NVIDIA GPU this guard is off. |
 | `SLOW_P95_S`, `SLOW_CLEAR_P95_S`, `REPLY_WINDOW_S`, `REPLY_MIN_SAMPLES` | A new test is refused while the 95th percentile of the last 60 s of reply delays (at least 10 replies) is above 12 s; it opens again below 8 s. Tests already running are never touched. |
-| `RECYCLE_ON_LEAK` | `1`: with no test running, if GPU memory is still more than `RECYCLE_EXTRA_MB` (3000) above its start-up level (read when the models have loaded, before the first test) after a cleanup, the service exits with code 75 and `start_web.sh` starts it again. Off by default; `setup_instance.sh` turns it on. |
+| `RECYCLE_ON_LEAK` | `1`: with no test running, if GPU memory is still more than `RECYCLE_EXTRA_MB` (3000) above its start-up level (read when the models have loaded, before the first test) after a cleanup, the service exits with code 75 and `start_web.sh` starts it again. Off by default; `deploy/vast/setup_instance.sh` and the container turn it on. |
 | `RETENTION_DAYS` | Saved tests (transcript and recording) are deleted this many days after they were saved: at start, then every hour (default 30). `0` keeps them for ever; a value that is not a number also deletes nothing. Server logs are not covered. |
 | `MAX_RECORDING_S` | How much of a candidate's microphone is recorded per test, in seconds (default 1800). It is held in memory until the test ends: about 58 MB per test at the limit. A record whose recording was cut says `recording_truncated: true`. |
 | `ACCESS_CODE` | Optional code for the browser test bench pages (`/`, `/logs`). Does not apply to `/v1` or the monitor. |
@@ -134,7 +156,7 @@ Give port 8080 an https address before anyone outside the server uses it (`docs/
 | `CAPTION_INTERVAL_S` | Seconds between caption updates (default 1.2; it was 0.9). |
 | `CAPTION_MAX_CONCURRENT` | Most caption decodes at one moment in the whole server (default 2). A caption that finds them busy is skipped, so captions can never delay a real answer. The monitor shows how many were skipped. |
 
-The overload numbers (`GPU_MIN_FREE_MB`, `SLOW_P95_S` ...) come from one measurement series on one RTX 3090 (`docs/GPU_TEST_2026-11-24.md`). They are first guesses until the next GPU session; `/api/monitor` shows the live values under `load` (reply delay, GPU memory, refusals by reason).
+The overload numbers (`GPU_MIN_FREE_MB`, `SLOW_P95_S` ...) come from one measurement series on one RTX 3090 (`docs/PROJECT_SUMMARY.md`, section 4). They are first guesses until the next GPU session; `/api/monitor` shows the live values under `load` (reply delay, GPU memory, refusals by reason).
 
 The caption defaults are a first guess to be tuned by the load test below, not measured values.
 
@@ -149,7 +171,7 @@ python -m eval.load_test --sessions 3 --baseline base.json
 python -m eval.load_test --sessions 9 --baseline base.json --gpu --report nine.json     # add --part2 for the long talk
 ```
 
-To find the breaking point (as on 2026-11-24) start the service with the guards off, otherwise it refuses the extra tests, which is what it should do:
+To find the breaking point (as in the earlier GPU tests) start the service with the guards off, otherwise it refuses the extra tests, which is what it should do:
 `MAX_SESSIONS=200 ALLOW_UNSAFE_MAX_SESSIONS=1 GPU_MIN_FREE_MB=0 SLOW_P95_S=100000`. To check the guards, run the same ramp with the normal settings and expect refusals instead of silent tests.
 
 It passes when the p95 reply delay is no more than 1 s (`--allow-extra-s`) above the baseline and nobody is refused or left without a reply.
@@ -169,13 +191,3 @@ Open `http://localhost:8081/monitor?key=<MONITOR_KEY>` (internal port, through t
 tests running against the limit, every live test, reply-delay figures (p50, p95), recent tests with how each ended, failures
 (warnings and errors the service logged, plus tests that were aborted, failed, had errors or slow replies) and the server log.
 Scripts can read the same data from `GET /api/monitor` with `Authorization: Bearer <MONITOR_KEY>`. It never includes what a candidate said.
-
-## Run the tests
-
-```
-py -3.10 -m venv .venv
-.venv\Scripts\python -m pip install pytest
-.venv\Scripts\python -m pytest
-```
-
-Only the pure-Python parts exist and are tested so far (eval metrics, GPU provisioner interface, test flow). The voice pipeline and control-plane API are not written yet; see PROGRESS.md.

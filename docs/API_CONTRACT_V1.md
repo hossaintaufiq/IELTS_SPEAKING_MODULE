@@ -4,7 +4,7 @@ One complete IELTS Speaking examiner, delivered as a service. The ieltsup server
 provider today: one WebSocket per test, one API key. The service runs the whole exam (rules, questions, timing, voice).
 ieltsup keeps booking, auth, proctoring and its own test records.
 
-Replaces the lease-based `API_CONTRACT.md` (v0). Leases are dropped for now: the service runs on an always-on GPU machine with a fixed
+Replaces an earlier lease-based draft (v0). Leases are dropped for now: the service runs on an always-on GPU machine with a fixed
 capacity. They can return later without changing anything below.
 
 Marked **[exists]** = already implemented in `worker/`, **[new]** = to be built in step 2.

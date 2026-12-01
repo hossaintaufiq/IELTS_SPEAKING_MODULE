@@ -2,7 +2,7 @@
 
 One container holds the whole service: language model, speech recognition, voice and the exam. ieltsup gets one address and one key.
 
-> **Not yet verified.** The image has not been built or run: the development PC has no Docker. The supervisor is covered by tests with
+> **Not yet verified.** The image has not been built or run: the development PC has no Docker. The supervisor has been tried only with
 > stand-in programs; the package list resolves for Linux (vLLM is pinned to the version that ran on the GPU on 2026-11-26). Expect to
 > fix small things on the first server.
 
@@ -10,7 +10,7 @@ One container holds the whole service: language model, speech recognition, voice
 
 | | |
 |---|---|
-| GPU | 1 NVIDIA card with 24 GB (measured on an RTX 3090: `GPU_TEST_2026-11-26.md`) |
+| GPU | 1 NVIDIA card with 24 GB (measured on an RTX 3090: `PROJECT_SUMMARY.md`, section 4) |
 | System | Linux (Ubuntu), 32 GB RAM, 100 GB disk |
 | Software | A recent NVIDIA driver (the GPU tests ran on 610 and 615), Docker with the compose plugin, NVIDIA Container Toolkit |
 | Network | Outbound access to download the image's packages and the models |
