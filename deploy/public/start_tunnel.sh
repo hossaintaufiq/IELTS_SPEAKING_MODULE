@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# Puts the PUBLIC port of the speaking service on the internet over https through a Cloudflare Tunnel (certificates are Cloudflare's).
-#
-#   bash deploy/public/start_tunnel.sh named    production and staging: a fixed hostname you own (needs TUNNEL_TOKEN)
-#   bash deploy/public/start_tunnel.sh quick    a random trycloudflare.com address, for a one-off smoke test only
-#
-# It only ever points at the public port (PORT, default 8080: /v1 and /health). The internal port (INTERNAL_PORT, default 8081: test
-# bench, monitor, logs) must never be behind a tunnel that students or ieltsup can reach. Run it in tmux; see docs/DEPLOY_PUBLIC.md.
+# Publish the public port over https with a Cloudflare Tunnel.
+#   start_tunnel.sh named   fixed hostname (needs TUNNEL_TOKEN)
+#   start_tunnel.sh quick   temporary address, for testing
+# Never publish the internal port. See docs/DEPLOY_PUBLIC.md.
 set -euo pipefail
 PUBLIC_PORT="${PORT:-8080}"; INTERNAL_PORT="${INTERNAL_PORT:-8081}"
 BIN="${CLOUDFLARED:-/root/cloudflared}"
@@ -13,11 +10,11 @@ BIN="${CLOUDFLARED:-/root/cloudflared}"
 [ "$PUBLIC_PORT" != "$INTERNAL_PORT" ] || { echo "PORT and INTERNAL_PORT are both $PUBLIC_PORT: refusing to expose the internal port" >&2; exit 1; }
 [ -x "$BIN" ] || command -v "$BIN" >/dev/null || { echo "cloudflared not found at $BIN (see docs/DEPLOY_PUBLIC.md, step 1)" >&2; exit 1; }
 
-# The service must be up on the public port first, otherwise the tunnel would publish an error page.
+# the service must be running
 if ! curl -fsS --max-time 5 "http://127.0.0.1:$PUBLIC_PORT/health" >/dev/null; then
   echo "Nothing answers on http://127.0.0.1:$PUBLIC_PORT/health. Start the service first (tmux session web)." >&2; exit 1
 fi
-# And that port must really be the public one: the test bench page must NOT be there.
+# refuse if this is not the public port
 if [ "$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "http://127.0.0.1:$PUBLIC_PORT/monitor")" != "404" ]; then
   echo "Port $PUBLIC_PORT also serves /monitor: it is not the public port (SINGLE_PORT=1?). Refusing to publish it." >&2; exit 1
 fi

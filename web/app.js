@@ -3,8 +3,7 @@ const PHASES = {
   intro: "Introduction", name: "Introduction", part1: "Part 1: Interview", part2_intro: "Part 2: Introduction", part2_prep: "Part 2: Preparation",
   part2_speak: "Part 2: Your talk", part2_followup: "Part 2: Follow-up", part3: "Part 3: Discussion", done: "Finished",
 };
-let LEAD = 0.35;                       // seconds of audio buffered before playback; raise if you still hear clicks
-window.setLead = (x) => { LEAD = x; };
+const LEAD = 0.35;  // seconds of audio buffered before playback
 const state = { ws: null, ctx: null, mic: null, playhead: 0, sources: [], lat: [], log: [], phase: null, speakingUntil: 0 };
 
 function addMsg(role, text, label) {
@@ -19,7 +18,7 @@ const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math
 
 function setOrb(mode, label) { $("orb").className = "orb " + mode; $("orb-label").textContent = label; }
 
-// ---- playback: queue PCM16 24 kHz chunks gaplessly ------------------------------------------
+// Play examiner audio
 function playPcm(buf) {
   const pcm = new Int16Array(buf);
   const f32 = Float32Array.from(pcm, (v) => v / 32768);
@@ -27,13 +26,11 @@ function playPcm(buf) {
   ab.copyToChannel(f32, 0);
   const src = state.ctx.createBufferSource();
   src.buffer = ab; src.connect(state.ctx.destination);
-  // Jitter buffer. Chunks arrive over a ~200 ms, bursty network path; scheduling them with only a few
-  // ms of lead leaves gaps (clicks). Keep LEAD seconds of audio queued, and rebuild that cushion whenever
-  // playback has run dry (a new sentence, or a late chunk = an "underrun").
+  // keep a small buffer to avoid gaps
   const now = state.ctx.currentTime;
   let t = state.playhead;
   if (t < now + 0.02) {
-    if (state.playhead > 0 && state.sources.length) state.underruns = (state.underruns || 0) + 1;   // ran dry mid-speech
+    if (state.playhead > 0 && state.sources.length) state.underruns = (state.underruns || 0) + 1;
     t = now + LEAD;
   }
   src.start(t);
@@ -54,7 +51,7 @@ setInterval(() => {
   }
 }, 200);
 
-// ---- events from the server -----------------------------------------------------------------
+// Server events
 function showInterim(text) {
   let d = $("interim");
   if (!d) {
@@ -113,7 +110,7 @@ function showCard(c, phase) {
     : "Speak for one to two minutes. The examiner will not reply until you finish. Press Next part when done.";
 }
 
-// ---- mic level meter (client side: proves the browser is capturing sound) ---------------------
+// Microphone level
 function updateMeter(buf) {
   const a = new Int16Array(buf); let sum = 0;
   for (let i = 0; i < a.length; i++) sum += a[i] * a[i];
@@ -127,14 +124,14 @@ setInterval(() => {
     `Browser sent ${state.sent || 0} chunks - server heard ${state.srvChunks ?? 0} (level ${(state.srvRms ?? 0).toFixed(3)}) | audio gaps: ${state.underruns || 0}`;
 }, 500);
 
-// ---- connect / mic --------------------------------------------------------------------------
+// Connect
 async function start() {
   $("start").disabled = true;
   stopMicTest();
   try {
     state.ctx = new AudioContext();
     await state.ctx.resume();
-    // Echo cancellation + noise suppression on: the examiner's voice must not feed back into the mic.
+    // echo cancellation stops the examiner being heard
     const deviceId = $("mic-select").value;
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
@@ -146,13 +143,13 @@ async function start() {
     const src = state.ctx.createMediaStreamSource(stream);
     state.mic = new AudioWorkletNode(state.ctx, "mic-processor");
     src.connect(state.mic);
-    // Chrome may not run a worklet that has no path to the destination. Route it through a silent gain.
+    // Chrome needs a path to the output
     const mute = state.ctx.createGain(); mute.gain.value = 0;
     state.mic.connect(mute); mute.connect(state.ctx.destination);
     state.stream = stream;
 
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    const device = new URLSearchParams(location.search).get("device");      // open the page with ?device=Laptop to label this device in the logs
+    const device = new URLSearchParams(location.search).get("device");
     state.ws = new WebSocket(`${proto}://${location.host}/ws` + (device ? "?device=" + encodeURIComponent(device) : ""));
     state.ws.binaryType = "arraybuffer";
     state.ws.onopen = () => {
@@ -191,13 +188,12 @@ $("dl").onclick = () => {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "speaking-test.json"; a.click();
 };
 
-
-// ---- microphone check (runs before the test) -------------------------------------------------
+// Microphone check
 const mic = { stream: null, ctx: null, analyser: null, raf: 0, okSince: 0, passed: false, wasSilentSince: 0 };
 
 async function listMics() {
   try {
-    const tmp = await navigator.mediaDevices.getUserMedia({ audio: true });   // permission, so names are visible
+    const tmp = await navigator.mediaDevices.getUserMedia({ audio: true });  // ask permission to see device names
     tmp.getTracks().forEach((t) => t.stop());
     const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
     const sel = $("mic-select"); sel.innerHTML = "";
@@ -266,7 +262,7 @@ function drawSpectrum() {
   $("meter-fill").style.width = Math.min(100, Math.sqrt(rms) * 160) + "%";
 
   const now = performance.now();
-  if (rms > 0.01 && bestV > 60) {                         // real sound with a spectrum, not electrical hiss
+  if (rms > 0.01 && bestV > 60) {  // real sound, not hiss
     mic.okSince ||= now;
     mic.wasSilentSince = 0;
     if (!mic.passed && now - mic.okSince > 400) {
@@ -291,5 +287,5 @@ let quietFor = 0;
 setInterval(() => {
   if (!state.ws || state.muted) { quietFor = 0; return; }
   quietFor = (state.level || 0) < 0.002 ? quietFor + 1 : 0;
-  $("mic-warn").classList.toggle("hidden", quietFor < 6);   // about 3 seconds of near-silence
+  $("mic-warn").classList.toggle("hidden", quietFor < 6);  // about 3 s of silence
 }, 500);

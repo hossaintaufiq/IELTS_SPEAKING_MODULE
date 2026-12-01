@@ -1,11 +1,11 @@
 (() => {
-// Logs window: the run log (live or a saved run) and the server logs, side by side. Reads only; it never touches the test.
+// Run log and server log views
 const $ = (id) => document.getElementById(id);
 const PHASES = {
   intro: "Introduction", name: "Introduction", part1: "Part 1: Interview", part2_intro: "Part 2: Introduction", part2_prep: "Part 2: Preparation",
   part2_speak: "Part 2: Your talk", part2_followup: "Part 2: Follow-up", part3: "Part 3: Discussion", done: "Finished",
 };
-const ORIGIN = {   // where an examiner line came from -> [label, badge colour]
+const ORIGIN = {  // line origin: [label, colour]
   "bank": ["bank", "bank"], "ai:bank": ["LLM picked bank", "bank"], "ai:reworded": ["LLM reworded", "ai"], "ai:new": ["LLM wrote", "ai"],
   "ai:repeat": ["repeat", "sc"], "ai:redirect": ["off-test reminder", "sc"], "script:fallback": ["fallback (bank)", "fb"],
   "ai:probe": ["follow-up", "ai"], "script:probe": ["follow-up (safe)", "fb"],
@@ -16,9 +16,9 @@ const esc = (x) => String(x).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt
 const run = { source: "live", events: [], live: { active: false, started: false } };
 const isLive = () => run.source === "live" || run.source.startsWith("live:");
 
-// ---- run log ---------------------------------------------------------------------------------
+// Run log
 function row(e) {
-  const dev = e.dev ? `<span class="badge you" title="device">${esc(e.dev)}</span>` : "";    // only in the "all devices" view
+  const dev = e.dev ? `<span class="badge you" title="device">${esc(e.dev)}</span>` : "";
   const t = `<span class="t">${fmt(e.t || 0)}</span>`;
   if (e.type === "transcript" && e.role === "examiner") {
     const [label, cls] = ORIGIN[e.origin || "script"] || [e.origin, "sc"];
@@ -65,8 +65,8 @@ function render() {
   if (isLive() ? $("rl-follow").checked && atEnd || box.scrollTop === 0 : false) box.scrollTop = box.scrollHeight;
 }
 
-// ---- split view: every connected device in its own panel -------------------------------------------
-const cards = {};     // session id -> { device, phase, active, events, gone, el }
+// One panel per device
+const cards = {};
 function cardFor(id) {
   if (cards[id]) return cards[id];
   const el = document.createElement("div");
@@ -116,7 +116,7 @@ async function pollLive() {
   if (run.source === "split") return pollSplit();
   if (!isLive()) return;
   try {
-    const id = run.source.slice(5);                 // "live" = the newest test, "live:ID" = one device's test
+    const id = run.source.slice(5);
     const d = await (await fetch("/api/live" + (id ? "?id=" + encodeURIComponent(id) : ""))).json();
     const grew = (d.events || []).length !== (run.live.events || []).length;
     run.live = d;
@@ -141,8 +141,8 @@ async function loadList() {
       return `<option value="${n}">${label}${r.device ? " " + esc(r.device) : ""} (${r.kb} KB)</option>`;
     }).join("");
     if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
-    if (!run.userPicked && live.length >= 1 && sel.value !== "split") { sel.value = "split"; pick(); }   // as soon as a device is connected: show every device in its own panel
-  } catch (_) { /* the list is a convenience */ }
+    if (!run.userPicked && live.length >= 1 && sel.value !== "split") { sel.value = "split"; pick(); }  // show device panels once one connects
+  } catch (_) { /* optional */ }
 }
 
 async function pick() {
@@ -163,7 +163,7 @@ $("runs").onchange = () => { run.userPicked = true; pick(); };
 $("runs-refresh").onclick = loadList;
 $("rl-noise").onchange = $("rl-lat").onchange = render;
 
-// ---- server log ------------------------------------------------------------------------------
+// Server log
 async function loadServerLog() {
   const params = new URLSearchParams({ lines: "500", q: $("sl-filter").value, hide_debug: $("sl-nodebug").checked });
   try {
@@ -185,6 +185,6 @@ setInterval(pollLive, 1200);
 setInterval(loadList, 6000);
 setInterval(loadServerLog, 2500);
 
-// the Tests view opens a saved run here
+// used by the Tests view
 window.openRun = (name) => { run.userPicked = true; loadList().then(() => { $("runs").value = name; pick(); }); };
 })();
