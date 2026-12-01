@@ -5,7 +5,7 @@ Without this every new test reloads Whisper and Kokoro (about 10 s before the ex
 the already-loaded instance. `preload()` builds them once so the first session is fast too.
 
 Shared instances are used by one test at a time in this test bench. Before serving several
-students at once, check thread-safety and per-model concurrency (open item in docs/PROGRESS.md).
+students at once, check thread-safety and per-model concurrency (not verified; see docs/PROJECT_SUMMARY.md).
 """
 from __future__ import annotations
 

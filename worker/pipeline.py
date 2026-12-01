@@ -5,9 +5,8 @@
 
 Everything runs on the local GPU server; the LLM URL points at our own vLLM, never a hosted API.
 
-STATUS: written against the installed Pipecat 0.0.108 API and import-checked only. It has NOT been
-run end to end (no GPU here). Heavy imports are inside build_task() so the rest of the package
-imports without them.
+Written against the Pipecat 0.0.108 API. Heavy imports are inside build_task() so the rest of the
+package imports without them.
 """
 from __future__ import annotations
 
