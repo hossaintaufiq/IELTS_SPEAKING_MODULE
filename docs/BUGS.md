@@ -17,7 +17,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 
 | ID | Severity | Bug | Confirmed |
 |---|---|---|---|
-| [B07](#b07) | High | GPU memory is not given back after heavy load | Measured |
 | [B14](#b14) | Medium | Some Part 3 questions assume things about the candidate | Live test |
 | [B15](#b15) | Medium | Language model questions often fall back to scripted ones | Live test |
 
@@ -25,13 +24,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 operators will meet. Medium = wrong in some situations. Low = small or cosmetic.
 
 The open bugs need a GPU or the real language model to reproduce, fix and verify.
-
-## High
-
-### B07
-**GPU memory is not given back after heavy load.** Measured in both GPU tests (about 2 to 5 GB higher afterwards); a restart frees it. The
-automatic restart did not trigger. A fix to its trigger was made afterwards and **has not been verified on a GPU**
-(`worker/load_guard.py`). Not expected at 10 tests or fewer.
 
 ## Medium
 
@@ -65,6 +57,7 @@ or with a real student.
 | B19 | Seasonal topics are asked all year. Seasonal topics are only used in their season |
 | B20 | Dead code and out-of-date comments removed |
 | B08 | The slow-reply overload guard never triggers. The server now measures the delay students wait, from the end of their speech, so the 12 s limit can trigger at overload |
+| B07 | GPU memory is not given back after heavy load. At most four sentences are turned into speech at once, which bounds the memory the voice model keeps; checked on an RTX 3090 |
 
 ## Not listed here
 
