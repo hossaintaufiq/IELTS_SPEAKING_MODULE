@@ -29,13 +29,17 @@ UNFINISHED_ENDINGS = ("for example", "for instance", "such as", "i think", "i me
 # Polite words that may surround a request
 _EDGE = (r"(?:u+h*m+|u+h+|e+r+m*|h+m+|ok(?:ay)?|so|well|no|yes|yeah|and|but|then|actually|just|please|kindly|sir|madam|ma'am|miss|"
          r"teacher|examiner|sorry|i'm sorry|excuse me|pardon me|thank you|thanks|i think|by the way)")
-_EDGES = re.compile(rf"^(?:{_EDGE}(?:\s+|$))+|(?:(?:^|\s+){_EDGE})+$")
+_LEADING = re.compile(rf"^(?:{_EDGE}(?:\s+|$))+")
+_EDGES = re.compile(rf"{_LEADING.pattern}|(?:(?:^|\s+){_EDGE})+$")
+
+
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9'-]+", text.lower().replace("\u2019", "'")))
 
 
 def clauses(text: str, marks: str = ".!?,;") -> list[str]:
     """Lower-case clauses without the polite words at either end; empty ones are dropped."""
-    parts = re.split(f"[{re.escape(marks)}]+", text.lower().replace("\u2019", "'"))
-    stripped = (_EDGES.sub("", " ".join(re.findall(r"[a-z0-9'-]+", p))).strip() for p in parts)
+    stripped = (_EDGES.sub("", _words(p)).strip() for p in re.split(f"[{re.escape(marks)}]+", text))
     return [c for c in stripped if c]
 
 
@@ -81,24 +85,35 @@ def looks_unfinished(text: str) -> bool:
     return bool(words) and (words[-1] in UNFINISHED_LAST_WORDS or n.endswith(UNFINISHED_ENDINGS))
 
 
-# Questions to the examiner
-_OFF_TOPIC = [re.compile(p, re.I) for p in (
-    r"\b(are|r) you (an? )?(ai|a\.i\.|artificial|robot|bot|machine|computer|program|human|real|person|chat ?gpt|gpt|alive)\b",
-    r"\bare you (a )?(man|woman|boy|girl|male|female|teacher|examiner|native)\b",
-    r"\b(what|what's|whats) (is )?your (name|age|job|surname|nationality|religion|favou?rite)\b",
-    r"\bwho (are you|made you|created you|built you|programmed you|trained you)\b",
-    r"\bwhat are you\b",
-    r"\bhow old are you\b",
-    r"\bwhere (are you from|do you live|were you born)\b",
-    r"\b(do|did|have|can|will|would|are) you (like|love|have|speak|know|work|live|get|feel|think|ever|enjoy|want|any|also)\b",
-    r"\bwhat about you\b|\band you\s*\?|\bhow about you\b|\byour opinion\b|\bwhat do you think\b",
-    r"\bmy (score|band|marks?|result|results|grade)\b|\bhow am i doing\b|\bwas (that|it) (good|ok|okay|correct|right|fine)\b|"
-    r"\bis (that|it) (good|ok|okay|correct|right|fine)\b|\bdid i (do|answer|pass|speak)\b|\bhow many (marks|bands|points)\b",
-    r"\b(can|could|will|would) you (help|tell|give|show|explain|teach|answer|recommend|suggest)\b",
-    r"\btell me (about|something about) yourself\b|\bwhich company\b|\bwho (owns|runs) (this|you)\b",
-    r"\b(change|skip|switch)\b.{0,12}\b(topic|question|subject)\b|\b(next|another|different) (topic|question)\b.{0,12}\b(please|now)\b|"
-    r"\bcan (i|we) (go|move) (to|on to) (the )?next\b|\b(give|ask) me (the |a |another )?(next|different|easier) (one|question)\b",
-)]
+# Questions to the examiner, matched from the start of a sentence ending in "?"
+_ASKS_EXAMINER = re.compile("|".join((
+    r"(?:are|r) you (?:an? )?(?:ai|artificial|robot|bot|machine|computer|program|human|real|person|chat ?gpt|gpt|alive)\b",
+    r"are you (?:an? )?(?:man|woman|boy|girl|male|female|teacher|examiner|native)\b",
+    r"(?:what|what's|whats) (?:is )?your (?:name|age|job|surname|nationality|religion|favou?rite|opinion)\b",
+    r"who (?:are you|made you|created you|built you|programmed you|trained you|owns (?:this|you)|runs (?:this|you))\b",
+    r"what are you(?: sir| madam)?$",
+    r"how old are you\b",
+    r"where (?:are you from|do you live|were you born)\b",
+    r"(?:do|did|have|can|will|would|are) you (?:like|love|have|speak|know|work|live|get|feel|think|ever|enjoy|want(?! me\b)|any|also)\b",
+    r"(?:can|could|will|would) you (?:help|tell|give|show|explain|teach|answer|recommend|suggest)\b",
+    r"what do you think\b",
+    r"how am i doing\b",
+    r"(?:was|is) (?:that|it)(?: (?:good|ok|okay|correct|right|fine))?(?: sir| madam)?$",
+    r"did i (?:do|answer|pass|speak)\b",
+    r"(?:what(?:'s| is| was)?|how (?:is|was)|did i get) my (?:score|band|marks?|results?|grade)\b",
+    r"how many (?:marks|bands|points)\b",
+    r"tell me (?:about|something about) yourself\b",
+    r"which company\b",
+)))
+_AND_YOU = re.compile(r"\b(?:what about you|how about you|and you)(?: sir| madam)?$")
+# Asking to change the topic or question: the whole sentence, with or without "?"
+_CHANGE = re.compile("(?:" + "|".join((
+    r"(?:(?:can|could|may) (?:i|we) |(?:i want|i would like|i'd like) to |let'?s )?(?:change|skip|switch) "
+    r"(?:the|this|that|to (?:another|a different|the next)) (?:topic|question|subject)",
+    r"(?:next|another|different) (?:topic|question)(?: now)?",
+    r"(?:can|could|may) (?:i|we) (?:go|move) (?:to|on to) the next(?: (?:one|question|topic))?",
+    r"(?:give|ask) me (?:the |a |another )?(?:next|different|easier) (?:one|question)",
+)) + ")(?: please)?")
 _CALL_ME = re.compile(
     r"\b(?:call(?:s)? me|(?:i am|i'm|i was|i'm being) called|i go by|(?:everyone|everybody|people|friends|they) calls? me|"
     r"known as|my nickname is|my short name is|my pet name is|my friends call me)\s+([A-Za-z][A-Za-z'-]+)", re.I)
@@ -106,11 +121,15 @@ _NOT_NAMES = {"later", "back", "now", "tomorrow", "please", "again", "anytime", 
 
 
 def is_off_topic_question(text: str) -> bool:
-    """True if the candidate asks the examiner something."""
-    t = text.strip()
-    if len(t.split()) > 14 or is_repeat_request(t):
+    """True if the candidate ends by asking the examiner something, or asks to change the question."""
+    if len(text.split()) > 14 or is_repeat_request(text):
         return False
-    return any(p.search(t) for p in _OFF_TOPIC)
+    for sentence in reversed(re.findall(r"[^.!?]+[.!?]*", re.sub(r"\ba\.i\.?", "ai", text, flags=re.I))):
+        if clauses(sentence):
+            words = _LEADING.sub("", _words(sentence))
+            asks = "?" in sentence and (_ASKS_EXAMINER.match(words) or _AND_YOU.search(words))
+            return bool(asks or _CHANGE.fullmatch(words))
+    return False
 
 
 def extract_call_name(text: str) -> str:

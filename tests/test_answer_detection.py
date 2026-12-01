@@ -5,6 +5,7 @@ import pytest
 
 import worker.session as sess
 from worker.examiner.intents import finish_answer, is_finish_request
+from worker.examiner.speech import is_off_topic_question
 from tests.test_finish_offtopic import ASK, make, say
 from tests.test_listening import spoken, to_part1
 
@@ -66,3 +67,34 @@ def test_an_unclear_reply_with_finish_in_it_does_not_end_the_test():
 
     s = asyncio.run(go())
     assert s.phase == "part1" and not s.confirm_end
+
+
+# B02: questions to the examiner
+@pytest.mark.parametrize("answer", [
+    "I was very happy with my result.", "I decided to change my subject at university.", "Where do you live? I live in Mirpur.",
+    "Do you like tea? Yes, we drink it every day.", "I think it is good.", "My teacher asked what is your name.",
+    "Do you want me to describe my house?", "I want to change my job next year.",
+])
+def test_statements_are_not_questions_to_the_examiner(answer):
+    assert not is_off_topic_question(answer)
+
+
+@pytest.mark.parametrize("question", [
+    "I live in Dhaka, what about you?", "Okay sir, are you a robot?", "Are you an A.I.?", "How old are you, sir?",
+    "Was that okay?", "What is my score?", "Can we change the topic please", "Next question please.",
+])
+def test_questions_to_the_examiner_are_still_detected(question):
+    assert is_off_topic_question(question)
+
+
+def test_three_honest_answers_do_not_end_the_test():
+    async def go():
+        s = make()
+        await to_part1(s)
+        for answer in ("I was very happy with my result.", "I decided to change my subject at university.",
+                       "Where do you live? I live in Mirpur."):
+            await say(s, answer)
+        return s
+
+    s = asyncio.run(go())
+    assert s.off_topic_count == 0 and s.phase == "part1"
