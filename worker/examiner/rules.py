@@ -311,12 +311,12 @@ def build_prompt(inp: NextQuestionInput, mode: str, test_id: str = "") -> str:
             "- Use plain, spoken, everyday English, the way a real examiner talks. Short sentences, common words. No jargon or report words "
             '(not "sustainable", "infrastructure", "initiatives", "implement", "overall quality of life").\n'
             "- Mostly OPEN questions that begin with How, What, In what ways, Which or What kinds of. Examples of the style: "
-            '"How do people usually travel to work?", "Has that changed over the years?", "What do people think about that?", '
+            '"How common is that?", "Has that changed over the years?", "What do people think about that?", '
             '"Is it different for older people?". At most one question in three may begin with "Do you think", '
             "so if a recent question did, do not.\n"
             "- Take nothing for granted. Never say or imply that something is true, popular, changing, preferred or a problem unless "
             'the candidate said so. Use "Why" only about something the candidate actually said; otherwise ask whether or how first '
-            '(not "Why are parks becoming more popular?" but "How often do people go to parks?").\n'
+            '(first find out whether it happens or how people feel about it).\n'
             "- Each question must open a DIFFERENT aspect of the theme. Never ask again about the same thing as a recent question, "
             'even in other words (for example do not ask three times whether "preferences have changed").\n'
             "- Never name Dhaka, Bangladesh or any city or country. Say \"in your country\" or \"where you live\".\n"

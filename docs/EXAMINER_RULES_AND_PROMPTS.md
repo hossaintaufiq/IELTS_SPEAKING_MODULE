@@ -287,7 +287,7 @@ Write a NEW discussion question about the theme from this angle: compare the pas
 - Make it realistic for life in Bangladesh today, and connect it to something the candidate said in Part 2 or earlier where it fits naturally (without quoting them at length). Like a real examiner, say "in your country" or "where you live" rather than naming Bangladesh.
 - It must be about people and society in general, not the candidate's personal life, and invite an opinion with reasons.
 - If the candidate's last answer was very short (one sentence), you may instead ask a short follow-up that pushes them to develop it, e.g. "Why do you think that is?" or "Can you give an example?".
-- Take nothing for granted. Never say or imply that something is true, popular, changing, preferred or a problem unless the candidate said so. Use "Why" only about something the candidate actually said; otherwise ask whether or how first (not "Why are parks becoming more popular?" but "How often do people go to parks?").
+- Take nothing for granted. Never say or imply that something is true, popular, changing, preferred or a problem unless the candidate said so. Use "Why" only about something the candidate actually said; otherwise ask whether or how first (first find out whether it happens or how people feel about it).
 - Keep it clear and natural, under 22 words, and different from everything already asked.
 ```
 
