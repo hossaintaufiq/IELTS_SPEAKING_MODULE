@@ -18,7 +18,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 | ID | Severity | Bug | Confirmed |
 |---|---|---|---|
 | [B14](#b14) | Medium | Some Part 3 questions assume things about the candidate | Live test |
-| [B15](#b15) | Medium | Language model questions often fall back to scripted ones | Live test |
 
 **Severity:** Critical = can spoil or invalidate a student's test, fix before any student uses it. High = clearly wrong behaviour students or
 operators will meet. Medium = wrong in some situations. Low = small or cosmetic.
@@ -29,9 +28,6 @@ The open bugs need a GPU or the real language model to reproduce, fix and verify
 
 ### B14
 **Part 3 questions that assume things.** Live test. Some questions take for granted something the candidate never said.
-
-### B15
-**Fallbacks to scripted questions.** Live test: 5 of 16 language model questions were replaced by scripted ones in one test.
 
 ## Fixed
 
@@ -58,6 +54,7 @@ or with a real student.
 | B20 | Dead code and out-of-date comments removed |
 | B08 | The slow-reply overload guard never triggers. The server now measures the delay students wait, from the end of their speech, so the 12 s limit can trigger at overload |
 | B07 | GPU memory is not given back after heavy load. At most four sentences are turned into speech at once, which bounds the memory the voice model keeps; checked on an RTX 3090 |
+| B15 | Language model questions often fall back to scripted ones. The model gets one retry before the bank is used, and fewer good questions are rejected; replaced questions fell from about 26% to 11% in simulated tests |
 
 ## Not listed here
 

@@ -367,11 +367,13 @@ def check_question(say: str, inp: NextQuestionInput, repeat: bool = False) -> st
         recent3 = [question_part(t) for sp, t in inp.history if sp == "examiner" and "?" in t][-3:]
         if q.lower().startswith("do you think") and any(r.lower().startswith("do you think") for r in recent3[-2:]):
             return "too many 'Do you think' questions in a row"
+        theme = set(aspect_words(f"{inp.topic} {inp.cue_card}"))
         new_words = aspect_words(q)
         for r in recent3:
             old_words = set(aspect_words(r))
-            shared = sum(1 for w in new_words if w in old_words)
-            if len(new_words) >= 2 and shared >= 2 and shared / len(new_words) >= 0.7:
+            shared = [w for w in new_words if w in old_words]
+            # sharing only the theme's words is expected, not a repeat
+            if len(new_words) >= 2 and len(shared) >= 2 and len(shared) / len(new_words) >= 0.7 and set(shared) - theme:
                 return "asks about the same aspect as a recent question"
     if not repeat and restates_last_question(say, inp):
         return "restates the question just asked"
@@ -478,6 +480,8 @@ def restates_last_question(question: str, inp: NextQuestionInput) -> bool:
     last = last_examiner_question(inp)
     if inp.part != 1 or not last or not last_answer(inp):
         return False
+    if question_part(question).lower().startswith("why") and not last.lower().startswith("why"):
+        return False                      # asking for the reason is a follow-up
     new, old = content_words(question_part(question)), set(content_words(last))
     shared = sum(1 for w in new if w in old)
     return len(new) >= 3 and shared >= 2 and shared / len(new) >= 0.5
@@ -509,7 +513,23 @@ def aspect_words(question: str) -> list[str]:
     return [w for w in (x.split("'")[0] for x in content_words(question)) if w and w not in generic and _stem(w) not in generic]
 
 
-RETRYABLE = ("too many", "asks about the same aspect", "repeats a word", "repeats an earlier", "names a place")
+async def why_not(say: str, inp: NextQuestionInput, llm: JsonLLM, repeat: bool = False) -> str | None:
+    """Why the LLM's question cannot be asked, or None."""
+    reason = check_question(say, inp, repeat=repeat)
+    if reason or repeat:
+        return reason
+    if inp.part == 1 and origin_of(say, inp.frames) == "bank" \
+            and already_answered(question_part(say), " ".join(t for sp, t in inp.history if sp == "candidate")):
+        return "already answered by the candidate"
+    if 0 in await covered_questions(inp, llm, [question_part(say)]):
+        return "already asked or answered (meaning check)"
+    return None
+
+
+def retry_note(say: str, reason: str, part: int) -> str:
+    how = ("begin with How, Why, What, In what ways or Which, about a different aspect of the theme" if part == 3
+           else "ask about something new on this topic, or pick another bank question")
+    return f'\n\nYour previous question was not accepted ({reason}): "{say}". Write a DIFFERENT question: {how}.'
 
 
 async def next_question(inp: NextQuestionInput, llm: JsonLLM, test_id: str = "") -> NextQuestion:
@@ -538,19 +558,12 @@ async def next_question(inp: NextQuestionInput, llm: JsonLLM, test_id: str = "")
         if isinstance(js.get("facts"), list) else []
     # Repeat only if the candidate asked.
     repeat = js.get("reply") == "repeat" and is_repeat_request(last_answer(inp))
-    rejected = check_question(say, inp, repeat=repeat)
-    if (not rejected and not repeat and inp.part == 1 and origin_of(say, inp.frames) == "bank"
-            and already_answered(question_part(say), " ".join(t for sp, t in inp.history if sp == "candidate"))):
-        rejected = "already answered by the candidate"
-    if not rejected and not repeat and 0 in await covered_questions(inp, llm, [question_part(say)]):
-        rejected = "already asked or answered (meaning check)"
-    if rejected and inp.part == 3 and not repeat and rejected.startswith(RETRYABLE):
-        # Retry once before using the bank.
-        retry_note = (f'\n\nYour previous question was not accepted ({rejected}): "{say}". '
-                      "Write a DIFFERENT open question (begin with How, Why, What, In what ways or Which) about a different aspect of the theme.")
-        js2 = await llm(SYSTEM, build_prompt(inp, mode, test_id) + retry_note)
-        say2 = spoken_line(js2, inp) if js2 else ""
-        if say2 and check_question(say2, inp) is None and not await covered_questions(inp, llm, [question_part(say2)]):
+    rejected = await why_not(say, inp, llm, repeat)
+    if rejected and not repeat:
+        # One more try, told what was wrong, before using the bank
+        js2 = await llm(SYSTEM, build_prompt(inp, mode, test_id) + retry_note(say, rejected, inp.part))
+        say2 = spoken_line(js2, inp) if js2 and js2.get("reply") != "redirect" else ""
+        if say2 and not await why_not(say2, inp, llm):
             return NextQuestion(say2, "ai", origin_of(say2, inp.frames), "answer", facts)
     if rejected:
         return NextQuestion(await pick_fallback(inp, llm), "script", "fallback", facts=facts, why=f"LLM question rejected: {rejected}")
