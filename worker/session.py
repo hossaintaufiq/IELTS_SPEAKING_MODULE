@@ -112,6 +112,7 @@ class ExamSession:
         self.hour = time.localtime().tm_hour if hour is None else hour
         self.test_id = str(rng.random())[2:10]
         self.can_skip = False         # next_part is for testing: never for a student's browser
+        self.on_done = None           # called once the finished test is saved
         self.device = ""
         self.external_user_id = ""
         self.end_reason = ""  # completed, ended_by_candidate, off_topic, no_response, skipped_to_end, aborted
@@ -284,7 +285,7 @@ class ExamSession:
                 self._drop_pending()
                 async with self._lock:
                     await self.close(reason="ended_by_candidate")
-            else:
+            elif self.phase != DONE:
                 self.end_reason = self.end_reason or "ended_by_candidate"
                 await self.finish()
 
@@ -959,7 +960,10 @@ class ExamSession:
         self.end_reason = self.end_reason or "completed"
         self.status = "completed"
         await self.emit({"type": "done", "reason": self.end_reason})
-        return self.save()
+        path = self.save()
+        if self.on_done:
+            await self.on_done()
+        return path
 
     def abort(self) -> Path | None:
         """Save what exists after a disconnect."""

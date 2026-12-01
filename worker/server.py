@@ -274,8 +274,14 @@ async def _serve(websocket: WebSocket, session: ExamSession, *, service: bool = 
     """Run one test, then save and forget it."""
     LIVE["session"] = session
     SESSIONS[session.test_id] = session
+
+    async def close_when_done():
+        SESSIONS.pop(session.test_id, None)          # the result can be fetched from now on
+        await websocket.close(code=1000)
+
     try:
         if service:
+            session.on_done = close_when_done
             await websocket.send_json({"type": "test", "id": session.test_id})
         if MOCK:
             await run_mock(websocket, session)

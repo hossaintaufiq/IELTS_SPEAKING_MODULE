@@ -19,7 +19,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 |---|---|---|---|
 | [B07](#b07) | High | GPU memory is not given back after heavy load | Measured |
 | [B08](#b08) | Medium | The slow-reply overload guard never triggers | Measured |
-| [B09](#b09) | Medium | The connection is not closed after the test, so the result is unavailable until the caller closes it | Reproduced |
 | [B10](#b10) | Medium | A crash loses every running test | From code |
 | [B11](#b11) | Medium | Unrelated time questions are skipped as "already answered" | Reproduced |
 | [B12](#b12) | Medium | The vast.ai runbook's start command cannot start the service | From code |
@@ -46,11 +45,6 @@ automatic restart did not trigger. A fix to its trigger was made afterwards and 
 ### B08
 **The slow-reply guard never triggers.** Measured: the limit is 12 s, the server's own figure reached 6.5 s while candidates waited
 13.3 s. Only the session limit protects the service.
-
-### B09
-**The connection stays open after the test.** Reproduced in mock mode: 8 s after `done` the service had not closed `/v1/session`, and
-`GET /v1/tests/{id}/result` answered `404 not_finished` until the caller closed it. The contract (`API_CONTRACT_V1.md`, 3.3) says the
-service ends normally with code 1000. In real mode no code closes it either (from code; `v1_result` in `worker/server.py`).
 
 ### B10
 **A crash or restart loses running tests.** From code: the record and recording are written only when a test ends or disconnects
@@ -107,6 +101,7 @@ From code: topics marked monsoon, summer or winter in the question bank are chos
 | B05 | "Sorry?" is accepted as the candidate's name, and repeat requests are ignored in some stages. Repeat requests work at every stage, and ordinary words are never taken as a name |
 | B03 | A student can skip through the whole test. next_part is ignored on browser token connections |
 | B06 | The examiner does nothing when the candidate goes silent. A silent candidate hears the question again, then the test moves on, and ends after three unanswered questions; the 16-minute limit applies everywhere |
+| B09 | The connection is not closed after the test, so the result is unavailable until the caller closes it. The service closes /v1/session with code 1000 after saving, and the result is available at once |
 
 ## Not listed here
 
