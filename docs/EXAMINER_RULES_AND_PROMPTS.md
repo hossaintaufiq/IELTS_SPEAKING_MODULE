@@ -429,21 +429,7 @@ A question to the examiner instead of an answer ("Are you an AI?", "What's your 
 | 2nd | "This is an IELTS speaking test, so let's carry on. If you ask another question that is not part of the test, I will have to end the test." + the last question again |
 | 3rd (limit 3) | "I'm sorry, but we have to end the speaking test here. Thank you." and the test ends |
 
-Only questions of 14 words or fewer count. Patterns (case-insensitive):
-
-- `\b(are|r) you (an? )?(ai|a\.i\.|artificial|robot|bot|machine|computer|program|human|real|person|chat ?gpt|gpt|alive)\b`
-- `\bare you (a )?(man|woman|boy|girl|male|female|teacher|examiner|native)\b`
-- `\b(what|what's|whats) (is )?your (name|age|job|surname|nationality|religion|favou?rite)\b`
-- `\bwho (are you|made you|created you|built you|programmed you|trained you)\b`
-- `\bwhat are you\b`
-- `\bhow old are you\b`
-- `\bwhere (are you from|do you live|were you born)\b`
-- `\b(do|did|have|can|will|would|are) you (like|love|have|speak|know|work|live|get|feel|think|ever|enjoy|want|any|also)\b`
-- `\bwhat about you\b|\band you\s*\?|\bhow about you\b|\byour opinion\b|\bwhat do you think\b`
-- `\bmy (score|band|marks?|result|results|grade)\b|\bhow am i doing\b|\bwas (that|it) (good|ok|okay|correct|right|fine)\b|\bis (that|it) (good|ok|okay|correct|right|fine)\b|\bdid i (do|answer|pass|speak)\b|\bhow many (marks|bands|points)\b`
-- `\b(can|could|will|would) you (help|tell|give|show|explain|teach|answer|recommend|suggest)\b`
-- `\btell me (about|something about) yourself\b|\bwhich company\b|\bwho (owns|runs) (this|you)\b`
-- `\b(change|skip|switch)\b.{0,12}\b(topic|question|subject)\b|\b(next|another|different) (topic|question)\b.{0,12}\b(please|now)\b|\bcan (i|we) (go|move) (to|on to) (the )?next\b|\b(give|ask) me (the |a |another )?(next|different|easier) (one|question)\b`
+Only turns of 14 words or fewer count, and only their **last sentence**: it must start with a question to the examiner and end with "?", or be a request to change the topic or question. A statement ("I was very happy with my result") or a question the candidate then answers ("Where do you live? I live in Mirpur.") does not count, and neither does "Do you want me to ...?". The patterns are in `worker/examiner/speech.py`.
 
 ### The candidate's name
 
