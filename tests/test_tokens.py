@@ -221,3 +221,31 @@ def test_the_token_works_on_the_public_port_too():
     c = TestClient(public.PublicGate(server.app))
     token = c.post("/v1/tokens", json={"external_user_id": "u"}, headers=KEY).json()["token"]
     assert first_message(c, f"/v1/session?token={token}")["type"] == "test"
+
+
+def phases_after_skipping(c, url, **kw):
+    """Start, try to skip twice, end; return the phases the test went through."""
+    with c.websocket_connect(url, **kw) as ws:
+        for action in ("start", "next_part", "next_part", "end"):
+            ws.send_json({"action": action})
+        phases = []
+        while True:
+            m = ws.receive()
+            if not m.get("text"):
+                continue
+            event = json.loads(m["text"])
+            if event["type"] == "phase":
+                phases.append(event["phase"])
+            if event["type"] == "done":
+                return phases
+
+
+def test_a_students_browser_cannot_skip_parts():
+    c = TestClient(server.app)
+    assert phases_after_skipping(c, f"/v1/session?token={mint(c)}") == ["intro", "done"]
+
+
+def test_an_api_key_connection_can_still_skip_parts():
+    c = TestClient(server.app)
+    phases = phases_after_skipping(c, "/v1/session?external_user_id=u1", headers={"Authorization": "Bearer k1"})
+    assert "part2_intro" in phases

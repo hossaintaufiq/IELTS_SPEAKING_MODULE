@@ -109,6 +109,7 @@ class ExamSession:
         self.plan = plan or rules.choose_plan(rng=rng)
         self.hour = time.localtime().tm_hour if hour is None else hour
         self.test_id = str(rng.random())[2:10]
+        self.can_skip = False         # next_part is for testing: never for a student's browser
         self.device = ""
         self.external_user_id = ""
         self.end_reason = ""  # completed, ended_by_candidate, off_topic, no_response, skipped_to_end, aborted
@@ -265,7 +266,7 @@ class ExamSession:
         action = msg.get("action")
         if action == "start" and not self.started:
             await self.start()
-        elif action == "next_part" and self.started:
+        elif action == "next_part" and self.started and self.can_skip:
             async with self._lock:
                 await self.skip_part()
         elif action == "skip_prep" and self.started:
