@@ -409,24 +409,15 @@ A real examiner says little. About **50%** of the turns that lead to a new quest
 
 ### The candidate asks to finish
 
-- Short phrases such as "I want to finish the test", "let's end it", "can I stop?", "I don't want to continue", "I'm done." are **not answers**. Only utterances of 16 words or fewer count, and questions ("what is the end of the exam like?") do not.
+- Phrases such as "I want to finish the test", "let's end it", "can I stop?", "I don't want to continue", "I'm done." are **not answers**. The **whole sentence** must be the request (polite words such as "sorry", "sir" or "please" are ignored), so "I want to finish my studies" or "after I finish my exam, I will travel" are ordinary answers. A sentence that names this test ("I want to stop the test") counts even with other sentences around it.
 - The examiner asks: "Do you want to finish the speaking test, or would you like to continue?"
 - **Finish** -> "All right. Thank you. That is the end of the speaking test." and the test ends.
 - **Continue** -> "All right, let's continue." and the last question is asked again (in Part 2: "All right, please carry on with your talk.").
 - **Unclear** (a bare "yes") -> asked once more: "Sorry, please say "finish" if you want to end the test, or "continue" if you want to carry on." If still unclear, the test **continues** (it never ends on a guess).
-- When both words are said, the later one wins ("no, I want to finish" = finish). "I don't want to finish" = continue.
+- Only a clear reply finishes: its last clause must say so ("finish", "yes, end it", "no, I want to finish"). A longer sentence that merely contains "finish" counts as unclear. "I don't want to finish" = continue.
 - In the Part 2 talk, "I'm finished / that's all" ends the **talk** (section 8), not the test.
 
-Finish-request patterns:
-
-- `\b(?:finish|end|stop|quit|terminate|complete|cancel)\b.{0,25}\b(?:test|exam|examination|interview|session)\b`
-- `\b(?:i|we)\s*(?:want|wanna|would like|'d like|need|have|am going|'m going)\s*(?:to\s*)?(?:finish|end|stop|quit|leave)\b`
-- `\blet'?s\s*(?:finish|end|stop|quit|call it)\b`
-- `\b(?:finish|end|stop)\s*(?:it|this)?\s*now\b|\bfinish\s*(?:it|this)\b`
-- `\b(?:i|we)\s*(?:don'?t|do not|no longer)\s*want\s*to\s*(?:continue|go on|carry on|do this|take (?:this|the))\b`
-- `\b(?:can|could|may)\s*(?:i|we)\s*(?:please\s*)?(?:stop|finish|end|leave|quit)\b`
-- `^\W*(?:i'?m|i am|we are|we're)\s*(?:done|finished)(?:\s*(?:now|with (?:this|the test|it)))?\W*$`
-- `\bthat'?s enough\b`
+The patterns are in `worker/examiner/intents.py`.
 
 ### Irrelevant questions
 

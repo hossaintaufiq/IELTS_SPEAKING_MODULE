@@ -3,45 +3,53 @@ from __future__ import annotations
 
 import re
 
-_FINISH_REQUEST = [re.compile(p, re.I) for p in (
-    r"\b(?:finish|end|stop|quit|terminate|complete|cancel)\b.{0,25}\b(?:test|exam|examination|interview|session)\b",
-    r"\b(?:i|we)\s*(?:want|wanna|would like|'d like|need|have|am going|'m going)\s*(?:to\s*)?(?:finish|end|stop|quit|leave)\b",
-    r"\blet'?s\s*(?:finish|end|stop|quit|call it)\b",
-    r"\b(?:finish|end|stop)\s*(?:it|this)?\s*now\b|\bfinish\s*(?:it|this)\b",
-    r"\b(?:i|we)\s*(?:don'?t|do not|no longer)\s*want\s*to\s*(?:continue|go on|carry on|do this|take (?:this|the))\b",
-    r"\b(?:can|could|may)\s*(?:i|we)\s*(?:please\s*)?(?:stop|finish|end|leave|quit)\b",
-    r"^\W*(?:i'?m|i am|we are|we're)\s*(?:done|finished)(?:\s*(?:now|with (?:this|the test|it)))?\W*$",
-    r"\bthat'?s enough\b",
-)]
+from worker.examiner.speech import clauses
+
+_TEST = r"(?:the|this) (?:speaking )?(?:test|exam|examination|interview|session)"
+_OBJECT = rf"(?: (?:it|this|{_TEST}))"
+_NOW = r"(?: (?:now|here|today|right now|for now|please))"
+_ASK = (r"(?:(?:i|we) (?:really )?(?:want to|wanna|would like to|need to|have to|am going to)|(?:i'd|we'd) like to|i'm going to|let'?s|"
+        r"(?:can|could|may) (?:i|we)(?: please)?)")
+# A whole clause must be the request, so "I want to finish my studies" is an answer
+_FINISH_REQUEST = re.compile("|".join((
+    rf"{_ASK} (?:finish|end|stop){_OBJECT}?{_NOW}*",
+    rf"{_ASK} (?:leave|quit|terminate|cancel)(?:{_OBJECT}{_NOW}*|{_NOW}+)",
+    rf"(?:finish|end|stop|quit|cancel){_OBJECT}{_NOW}*",
+    r"(?:finish|end|stop) (?:right )?now",
+    rf"(?:i|we) (?:don't|do not|no longer) want to (?:continue|go on|carry on|do this|take {_TEST})"
+    rf"(?:(?: with)?{_OBJECT}| any ?more)?{_NOW}*",
+    rf"(?:i'm|i am|we're|we are) (?:done|finished)(?: (?:now|with (?:it|this|{_TEST})))?",
+    rf"(?:that's|that is) enough{_NOW}*",
+    r"let'?s call it(?: a day)?",
+)))
+# Naming this test is clear even with other words around it
+_NAMES_TEST = re.compile(rf"{_ASK} (?:finish|end|stop|leave|quit|terminate|cancel) {_TEST}{_NOW}*")
+# A short reply that clearly means "finish"
+_CONFIRM = re.compile(rf"(?:(?:i )?(?:want to |would like to )?|i'd like to |let'?s )(?:finish|end|stop|quit){_OBJECT}?{_NOW}*"
+                      r"|(?:i'm )?(?:finished|done)")
 
 
 def is_finish_request(text: str) -> bool:
-    t = text.strip()
-    if re.match(r"^(?:what|how|when|where|why|who|which)\b", t, re.I):  # a question is not a request to stop
-        return False
-    return len(t.split()) <= 16 and any(p.search(t) for p in _FINISH_REQUEST)
+    parts = clauses(text)
+    return bool(parts) and (all(_FINISH_REQUEST.fullmatch(c) for c in parts) or any(_NAMES_TEST.fullmatch(c) for c in parts))
 
 
 _NEGATED_FINISH = re.compile(r"\b(?:not|don'?t|do not|never)\s+(?:want to\s+|wish to\s+|like to\s+)?(?:finish|end|stop|quit|leave)\b", re.I)
 _CONTINUE_WORDS = re.compile(r"\b(?:continue|go on|carry on|keep going|proceed|resume|go ahead|let'?s go)\b", re.I)
-_FINISH_WORDS = re.compile(r"\b(?:finish|finished|end|stop|quit|leave|over|enough|done)\b", re.I)
 _PLAIN_NO = re.compile(r"^\W*(?:no|nope|nah)\b", re.I)
 
 
-def _last(rx: re.Pattern, text: str) -> int:
-    ms = list(rx.finditer(text))
-    return ms[-1].start() if ms else -1
-
-
 def finish_answer(text: str) -> str:
-    """Return "finish", "continue" or "unclear"."""
+    """Return "finish", "continue" or "unclear"; only a clear reply finishes the test."""
     t = text.strip()
     if _NEGATED_FINISH.search(t):
         return "continue"
-    f, c = _last(_FINISH_WORDS, t), _last(_CONTINUE_WORDS, t)
-    if f < 0 and c < 0:
-        return "continue" if _PLAIN_NO.match(t) else "unclear"
-    return "finish" if f > c else "continue"
+    last = (clauses(t) or [""])[-1]
+    if _CONFIRM.fullmatch(last) or _FINISH_REQUEST.fullmatch(last):
+        return "finish"
+    if _CONTINUE_WORDS.search(t) or _PLAIN_NO.match(t):
+        return "continue"
+    return "unclear"
 
 
 # End of the Part 2 talk

@@ -26,6 +26,19 @@ UNFINISHED_ENDINGS = ("for example", "for instance", "such as", "i think", "i me
                       "that is", "that means", "because of", "so that", "i don't know how to say", "how to say",
                       "what to say", "kind of", "sort of")
 
+# Polite words that may surround a request
+_EDGE = (r"(?:u+h*m+|u+h+|e+r+m*|h+m+|ok(?:ay)?|so|well|no|yes|yeah|and|but|then|actually|just|please|kindly|sir|madam|ma'am|miss|"
+         r"teacher|examiner|sorry|i'm sorry|excuse me|pardon me|thank you|thanks|i think|by the way)")
+_EDGES = re.compile(rf"^(?:{_EDGE}(?:\s+|$))+|(?:(?:^|\s+){_EDGE})+$")
+
+
+def clauses(text: str, marks: str = ".!?,;") -> list[str]:
+    """Lower-case clauses without the polite words at either end; empty ones are dropped."""
+    parts = re.split(f"[{re.escape(marks)}]+", text.lower().replace("\u2019", "'"))
+    stripped = (_EDGES.sub("", " ".join(re.findall(r"[a-z0-9'-]+", p))).strip() for p in parts)
+    return [c for c in stripped if c]
+
+
 _REPEAT = re.compile(
     r"\b(sorry|pardon|repeat|say (?:that|it) again|once more|come again|didn'?t (?:hear|catch|get|understand)|"
     r"did not (?:hear|catch|understand)|can'?t hear|what do you mean|what was (?:the|that)|could you (?:say|repeat)|"
