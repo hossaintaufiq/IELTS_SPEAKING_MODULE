@@ -21,7 +21,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 | [B08](#b08) | Medium | The slow-reply overload guard never triggers | Measured |
 | [B14](#b14) | Medium | Some Part 3 questions assume things about the candidate | Live test |
 | [B15](#b15) | Medium | Language model questions often fall back to scripted ones | Live test |
-| [B19](#b19) | Low | Seasonal topics are asked all year | From code |
 
 **Severity:** Critical = can spoil or invalidate a student's test, fix before any student uses it. High = clearly wrong behaviour students or
 operators will meet. Medium = wrong in some situations. Low = small or cosmetic.
@@ -45,11 +44,6 @@ automatic restart did not trigger. A fix to its trigger was made afterwards and 
 ### B15
 **Fallbacks to scripted questions.** Live test: 5 of 16 language model questions were replaced by scripted ones in one test.
 
-## Low
-
-### B19
-From code: topics marked monsoon, summer or winter in the question bank are chosen at any time of year (`choose_plan` in `worker/examiner/rules.py`).
-
 ## Fixed
 
 | ID | What was done |
@@ -69,6 +63,7 @@ From code: topics marked monsoon, summer or winter in the question bank are chos
 | B16 | The monitor marks ordinary tests as having problems. A reply counts as slow only above 8 s, so ordinary tests are no longer marked as problems |
 | B17 | "Open log" in the monitor fails for older tests. Every test the monitor lists can be opened |
 | B18 | A device label is shown on the monitor without escaping. The device label is escaped before it is put into the page |
+| B19 | Seasonal topics are asked all year. Seasonal topics are only used in their season |
 
 ## Not listed here
 
