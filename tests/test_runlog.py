@@ -187,3 +187,35 @@ def test_monitor_page_has_a_split_view_with_one_panel_per_device():
         monkey.undo()
     js = c.get("/static/logs.js").text
     assert 'id="split"' in html and 'id="topnav"' in html and "each device in its own panel" in js and "pollSplit" in js
+
+
+def test_a_running_test_is_saved_so_a_crash_loses_little(tmp_path, monkeypatch):
+    import wave
+
+    monkeypatch.setattr(sess, "RUNS", tmp_path)
+    now = [100.0]
+
+    async def go():
+        async def send(e):
+            pass
+
+        s = sess.ExamSession(send, clock=lambda: now[0], seed=1)
+        await s.emit({"type": "phase", "phase": "part1"})
+        saved = []
+        for _ in range(2):
+            s.note_audio(bytes(32000))                       # one second of audio
+            now[0] += s.save_every_s
+            s._checkpoint()
+            record = json.loads(s._run_path.read_text(encoding="utf-8"))
+            with wave.open(str(s._run_path.with_suffix(".wav"))) as w:
+                saved.append((record["status"], record["end_reason"], w.getnframes()))
+        s.note_audio(bytes(32000))
+        s.status = "completed"
+        path = s.save()
+        with wave.open(str(path.with_suffix(".wav"))) as w:
+            saved.append((json.loads(path.read_text(encoding="utf-8"))["status"], "", w.getnframes()))
+        return s, saved
+
+    s, saved = asyncio.run(go())
+    assert saved == [("aborted", "interrupted", 16000), ("aborted", "interrupted", 32000), ("completed", "", 48000)]
+    assert s._wav is None and not list(tmp_path.glob("*.tmp"))
