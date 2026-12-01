@@ -1,7 +1,6 @@
 # Known bugs
 
-Bugs open as of **1 December 2026**. Line numbers refer to the code after the comment and unused-code cleanup, which also fixed B20 (dead
-code and out-of-date comments). No behaviour bug is fixed yet. Update this file in the same change that fixes a bug.
+Bugs open as of **1 December 2026**. Fixed bugs move to the table at the end. Update this file in the same change that fixes a bug.
 
 **How each was confirmed**
 
@@ -18,7 +17,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 
 | ID | Severity | Bug | Confirmed |
 |---|---|---|---|
-| [B01](#b01) | Critical | A normal answer is taken as "I want to finish", and the test can end | Reproduced |
 | [B02](#b02) | Critical | Normal answers count as off-topic questions, and the third ends the test | Reproduced |
 | [B03](#b03) | Critical | A student can skip through the whole test | Reproduced |
 | [B04](#b04) | High | A normal answer is taken as "please repeat" | Reproduced |
@@ -43,24 +41,6 @@ operators will meet. Medium = wrong in some situations. Low = small or cosmetic.
 
 ## Critical
 
-### B01
-**A normal answer is taken as "I want to finish".** Reproduced.
-
-```
-Student:  I want to finish my studies first.
-Examiner: Do you want to finish the speaking test, or would you like to continue?
-Student:  I mean I will finish my degree next year.
-Examiner: All right. Thank you. That is the end of the speaking test.
-```
-
-Also triggered by: "After I finish my exam, I will travel to Sylhet", "I need to leave home very early", "I would like to stop eating fast
-food", "We will finish this project next month", "I want to quit my job", "I don't want to continue studying maths". It happens during the
-Part 2 talk too.
-
-- **Cause:** keyword patterns match anywhere in an answer of up to 16 words (`worker/examiner/intents.py:6-22`). The reply to the question
-  then ends the test if it contains words such as "finish" or "done". Used in `worker/session.py:321` and `:457`.
-- **Fix idea:** require the whole utterance to be a request about the test, and end only on a clear confirmation.
-
 ### B02
 **Normal answers count as off-topic questions.** Reproduced: these three answers in a row ended a test.
 
@@ -71,14 +51,14 @@ Part 2 talk too.
 | "Where do you live? I live in Mirpur." | **Test ended** |
 
 - **Cause:** patterns such as "my result" or "change ... subject" match inside statements of up to 14 words
-  (`worker/examiner/speech.py:72-100`); three matches end the test (`worker/session.py:445`).
+  (`_OFF_TOPIC` in `worker/examiner/speech.py`); three matches end the test (`_handle_off_topic`).
 - **Fix idea:** match only real questions to the examiner, and do not end a test on keyword matches alone.
 
 ### B03
 **A student can skip through the whole test.** Reproduced on `/v1/session` (mock mode, API key connection): sending `next_part` repeatedly
 went from the introduction to the end. Browser token connections use the same handler (from code).
 
-- **Cause:** `next_part`, meant for testing only, is accepted from every connection (`worker/session.py:267`).
+- **Cause:** `next_part`, meant for testing only, is accepted from every connection (`handle_control` in `worker/session.py`).
 - **Fix idea:** refuse it on browser token connections. The load test and `eval/ws_flow.py` use it, so keep it for API key and bench
   connections.
 
@@ -89,7 +69,7 @@ went from the introduction to the end. Browser token connections use the same ha
 Triggered by: "My friend felt sorry for me", "The cars there are too fast", "I didn't understand maths when I was young", "Sometimes my
 mother asks me to repeat things".
 
-- **Cause:** words such as "sorry" or "too fast" match anywhere in an answer of up to 12 words (`worker/examiner/speech.py:29-35`, `:111`).
+- **Cause:** words such as "sorry" or "too fast" match anywhere in an answer of up to 12 words (`_REPEAT` and `is_repeat_request` in `worker/examiner/speech.py`).
 
 ### B05
 **"Sorry?" is accepted as the name, and repeat requests are ignored in some stages.** Reproduced.
@@ -102,15 +82,15 @@ mother asks me to repeat things".
 | Part 2 introduction | "Sorry, can you repeat that?" | Shows the cue card |
 | Part 2 follow-up | "Sorry, can you repeat that?" | Starts Part 3 |
 
-- **Cause:** repeat requests are handled only in Parts 1 and 3, and any one or two words count as a name (`worker/session.py:93`,
-  `:457-502`).
+- **Cause:** repeat requests are handled only in Parts 1 and 3, and any one or two words count as a name (`extract_name` and `_respond` in
+  `worker/session.py`).
 
 ### B06
 **Nothing happens when the candidate goes silent.** Reproduced with 20 simulated minutes of silence: no prompt and no end in the
 introduction, Part 1, the Part 2 introduction or the Part 2 follow-up. Only Part 3 ended the test. The 16-minute limit is checked only when
 a Part 3 answer arrives. Whether the voice library closes an idle connection by itself was not checked.
 
-- **Cause:** the timer handles silence only in Parts 2 and 3 (`worker/session.py:829`).
+- **Cause:** the timer handles silence only in Parts 2 and 3 (`_on_tick` in `worker/session.py`).
 
 ### B07
 **GPU memory is not given back after heavy load.** Measured in both GPU tests (about 2 to 5 GB higher afterwards); a restart frees it. The
@@ -126,20 +106,20 @@ automatic restart did not trigger. A fix to its trigger was made afterwards and 
 ### B09
 **The connection stays open after the test.** Reproduced in mock mode: 8 s after `done` the service had not closed `/v1/session`, and
 `GET /v1/tests/{id}/result` answered `404 not_finished` until the caller closed it. The contract (`API_CONTRACT_V1.md`, 3.3) says the
-service ends normally with code 1000. In real mode no code closes it either (from code; `worker/server.py:416`).
+service ends normally with code 1000. In real mode no code closes it either (from code; `v1_result` in `worker/server.py`).
 
 ### B10
 **A crash or restart loses running tests.** From code: the record and recording are written only when a test ends or disconnects
-(`worker/session.py:897-948`).
+(`finish`, `abort` and `save` in `worker/session.py`).
 
 ### B11
 **Time questions are wrongly skipped.** Reproduced: after "I wake up at 6 a.m.", the questions "What time do you usually go to bed?" and
 "When do you usually finish work?" count as already answered.
 
-- **Cause:** any clock time answers every time question (`worker/examiner/answered.py:32`).
+- **Cause:** any clock time answers every time question (`already_answered` in `worker/examiner/answered.py`).
 
 ### B12
-**The runbook's manual start fails.** From code: the command in `deploy/vast/RUNBOOK.md:36` sets no `TOKEN_SECRET`, and the service refuses
+**The runbook's manual start fails.** From code: the command in `deploy/vast/RUNBOOK.md` sets no `TOKEN_SECRET`, and the service refuses
 to start without it. `setup_instance.sh` already starts the service correctly.
 
 ### B13
@@ -147,7 +127,7 @@ to start without it. `setup_instance.sh` already starts the service correctly.
 stays at 1.00; with 44.1 kHz it varies between 0.67 and 1.00. The effect on recognition was not measured. This file serves our test page;
 ieltsup's own page was not checked.
 
-- **Cause:** each block of samples is divided by a fractional position instead of the number of samples (`web/worklet.js:14-18`).
+- **Cause:** each block of samples is divided by a fractional position instead of the number of samples (`process` in `web/worklet.js`).
 
 ### B14
 **Part 3 questions that assume things.** Live test. Some questions take for granted something the candidate never said.
@@ -158,26 +138,26 @@ ieltsup's own page was not checked.
 ## Low
 
 ### B16
-From code: a reply over 3 s counts as slow (`worker/monitor.py:12`) and any slow reply marks a test as a problem. Measured typical delays
+From code: a reply over 3 s counts as slow (`SLOW_REPLY_S` in `worker/monitor.py`) and any slow reply marks a test as a problem. Measured typical delays
 are 3 to 5 s, so most tests would be marked. `MONITOR_SLOW_S` changes the limit.
 
 ### B17
-From code: the monitor lists up to 100 recent tests, but the run list behind "Open log" returns only 40 (`worker/server.py:206`,
-`web/monitor.js:170`), so older ones show "no log saved".
+From code: the monitor lists up to 100 recent tests, but the run list behind "Open log" returns only 40 (`list_runs` in `worker/server.py`,
+the `openlog` handler in `web/monitor.js`), so older ones show "no log saved".
 
 ### B18
-From code: the `device` label comes from the connection address, and `web/logs.js:137` puts it into the page without escaping. It is limited
+From code: the `device` label comes from the connection address, and `loadList` in `web/logs.js` puts it into the page without escaping. It is limited
 to 40 characters and placed inside a drop-down list, which browsers restrict. Whether it can be exploited was **not confirmed**.
 
 ### B19
-From code: topics marked monsoon, summer or winter in the question bank are chosen at any time of year (`worker/examiner/rules.py:572`).
+From code: topics marked monsoon, summer or winter in the question bank are chosen at any time of year (`choose_plan` in `worker/examiner/rules.py`).
 
-## Suggested order of fixing
+## Fixed
 
-1. B01, B02, B04, B05 together: how the examiner reads what a student says.
-2. B03.
-3. B06.
-4. B09, B10, B12, then the rest.
+| ID | What was done |
+|---|---|
+| B20 | Dead code and out-of-date comments removed |
+| B01 | A normal answer is taken as "I want to finish", and the test can end. A finish request must be a whole sentence, and only a clear reply ends the test |
 
 ## Not listed here
 
