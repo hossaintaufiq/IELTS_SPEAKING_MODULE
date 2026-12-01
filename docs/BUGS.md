@@ -19,7 +19,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 |---|---|---|---|
 | [B07](#b07) | High | GPU memory is not given back after heavy load | Measured |
 | [B08](#b08) | Medium | The slow-reply overload guard never triggers | Measured |
-| [B13](#b13) | Medium | The test page distorts audio from 44.1 kHz microphones | Reproduced |
 | [B14](#b14) | Medium | Some Part 3 questions assume things about the candidate | Live test |
 | [B15](#b15) | Medium | Language model questions often fall back to scripted ones | Live test |
 | [B16](#b16) | Low | The monitor marks ordinary tests as having problems | From code |
@@ -42,13 +41,6 @@ automatic restart did not trigger. A fix to its trigger was made afterwards and 
 ### B08
 **The slow-reply guard never triggers.** Measured: the limit is 12 s, the server's own figure reached 6.5 s while candidates waited
 13.3 s. Only the session limit protects the service.
-
-### B13
-**Audio distortion on the test page.** Reproduced by running `web/worklet.js` with a constant signal: with a 48 kHz microphone the level
-stays at 1.00; with 44.1 kHz it varies between 0.67 and 1.00. The effect on recognition was not measured. This file serves our test page;
-ieltsup's own page was not checked.
-
-- **Cause:** each block of samples is divided by a fractional position instead of the number of samples (`process` in `web/worklet.js`).
 
 ### B14
 **Part 3 questions that assume things.** Live test. Some questions take for granted something the candidate never said.
@@ -88,6 +80,7 @@ From code: topics marked monsoon, summer or winter in the question bank are chos
 | B10 | A crash loses every running test. Running tests are saved every 30 s, so a crash loses at most that much |
 | B11 | Unrelated time questions are skipped as "already answered". A clock time only answers a question about the same activity |
 | B12 | The vast.ai runbook's start command cannot start the service. The runbook now uses the start script, which loads all three keys |
+| B13 | The test page distorts audio from 44.1 kHz microphones. The test page keeps the audio level at every microphone rate |
 
 ## Not listed here
 
