@@ -19,7 +19,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 |---|---|---|---|
 | [B07](#b07) | High | GPU memory is not given back after heavy load | Measured |
 | [B08](#b08) | Medium | The slow-reply overload guard never triggers | Measured |
-| [B12](#b12) | Medium | The vast.ai runbook's start command cannot start the service | From code |
 | [B13](#b13) | Medium | The test page distorts audio from 44.1 kHz microphones | Reproduced |
 | [B14](#b14) | Medium | Some Part 3 questions assume things about the candidate | Live test |
 | [B15](#b15) | Medium | Language model questions often fall back to scripted ones | Live test |
@@ -43,10 +42,6 @@ automatic restart did not trigger. A fix to its trigger was made afterwards and 
 ### B08
 **The slow-reply guard never triggers.** Measured: the limit is 12 s, the server's own figure reached 6.5 s while candidates waited
 13.3 s. Only the session limit protects the service.
-
-### B12
-**The runbook's manual start fails.** From code: the command in `deploy/vast/RUNBOOK.md` sets no `TOKEN_SECRET`, and the service refuses
-to start without it. `setup_instance.sh` already starts the service correctly.
 
 ### B13
 **Audio distortion on the test page.** Reproduced by running `web/worklet.js` with a constant signal: with a 48 kHz microphone the level
@@ -92,6 +87,7 @@ From code: topics marked monsoon, summer or winter in the question bank are chos
 | B09 | The connection is not closed after the test, so the result is unavailable until the caller closes it. The service closes /v1/session with code 1000 after saving, and the result is available at once |
 | B10 | A crash loses every running test. Running tests are saved every 30 s, so a crash loses at most that much |
 | B11 | Unrelated time questions are skipped as "already answered". A clock time only answers a question about the same activity |
+| B12 | The vast.ai runbook's start command cannot start the service. The runbook now uses the start script, which loads all three keys |
 
 ## Not listed here
 
