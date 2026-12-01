@@ -21,7 +21,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 | [B08](#b08) | Medium | The slow-reply overload guard never triggers | Measured |
 | [B14](#b14) | Medium | Some Part 3 questions assume things about the candidate | Live test |
 | [B15](#b15) | Medium | Language model questions often fall back to scripted ones | Live test |
-| [B18](#b18) | Low | A device label is shown on the monitor without escaping | From code |
 | [B19](#b19) | Low | Seasonal topics are asked all year | From code |
 
 **Severity:** Critical = can spoil or invalidate a student's test, fix before any student uses it. High = clearly wrong behaviour students or
@@ -48,10 +47,6 @@ automatic restart did not trigger. A fix to its trigger was made afterwards and 
 
 ## Low
 
-### B18
-From code: the `device` label comes from the connection address, and `loadList` in `web/logs.js` puts it into the page without escaping. It is limited
-to 40 characters and placed inside a drop-down list, which browsers restrict. Whether it can be exploited was **not confirmed**.
-
 ### B19
 From code: topics marked monsoon, summer or winter in the question bank are chosen at any time of year (`choose_plan` in `worker/examiner/rules.py`).
 
@@ -73,6 +68,7 @@ From code: topics marked monsoon, summer or winter in the question bank are chos
 | B13 | The test page distorts audio from 44.1 kHz microphones. The test page keeps the audio level at every microphone rate |
 | B16 | The monitor marks ordinary tests as having problems. A reply counts as slow only above 8 s, so ordinary tests are no longer marked as problems |
 | B17 | "Open log" in the monitor fails for older tests. Every test the monitor lists can be opened |
+| B18 | A device label is shown on the monitor without escaping. The device label is escaped before it is put into the page |
 
 ## Not listed here
 
