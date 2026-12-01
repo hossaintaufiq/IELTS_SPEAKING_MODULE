@@ -72,6 +72,11 @@ def test_a_student_who_really_stays_silent_is_still_prompted():
 @pytest.mark.parametrize("question,said,expected", [
     ("What time do you usually get up in the morning?", "Well, I wake up at like 6 a.m. then I went for the gym", True),
     ("What time do you usually get up in the morning?", "I like the morning because it is quiet", False),
+    ("What time do you usually go to bed?", "I wake up at 6 a.m.", False),
+    ("When do you usually finish work?", "I wake up at 6 a.m.", False),
+    ("What time do you usually go to bed?", "I get up at 6 and I go to bed at 11 p.m.", True),
+    ("What time do you usually go to bed?", "I get up at 6 and I go to bed quite late.", False),
+    ("When do you usually finish work?", "My office finishes at 5 o'clock.", True),
     ("Do you work or are you a student?", "I work as a software engineer in a small company", False),
     ("Do you ever watch films or videos in English?", "I always watch films and videos in English with my friends", True),
     ("Which part of the day do you enjoy most?", "I think it depends, like some days I like the gym most", False),
