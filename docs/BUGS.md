@@ -19,7 +19,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 |---|---|---|---|
 | [B07](#b07) | High | GPU memory is not given back after heavy load | Measured |
 | [B08](#b08) | Medium | The slow-reply overload guard never triggers | Measured |
-| [B11](#b11) | Medium | Unrelated time questions are skipped as "already answered" | Reproduced |
 | [B12](#b12) | Medium | The vast.ai runbook's start command cannot start the service | From code |
 | [B13](#b13) | Medium | The test page distorts audio from 44.1 kHz microphones | Reproduced |
 | [B14](#b14) | Medium | Some Part 3 questions assume things about the candidate | Live test |
@@ -44,12 +43,6 @@ automatic restart did not trigger. A fix to its trigger was made afterwards and 
 ### B08
 **The slow-reply guard never triggers.** Measured: the limit is 12 s, the server's own figure reached 6.5 s while candidates waited
 13.3 s. Only the session limit protects the service.
-
-### B11
-**Time questions are wrongly skipped.** Reproduced: after "I wake up at 6 a.m.", the questions "What time do you usually go to bed?" and
-"When do you usually finish work?" count as already answered.
-
-- **Cause:** any clock time answers every time question (`already_answered` in `worker/examiner/answered.py`).
 
 ### B12
 **The runbook's manual start fails.** From code: the command in `deploy/vast/RUNBOOK.md` sets no `TOKEN_SECRET`, and the service refuses
@@ -98,6 +91,7 @@ From code: topics marked monsoon, summer or winter in the question bank are chos
 | B06 | The examiner does nothing when the candidate goes silent. A silent candidate hears the question again, then the test moves on, and ends after three unanswered questions; the 16-minute limit applies everywhere |
 | B09 | The connection is not closed after the test, so the result is unavailable until the caller closes it. The service closes /v1/session with code 1000 after saving, and the result is available at once |
 | B10 | A crash loses every running test. Running tests are saved every 30 s, so a crash loses at most that much |
+| B11 | Unrelated time questions are skipped as "already answered". A clock time only answers a question about the same activity |
 
 ## Not listed here
 
