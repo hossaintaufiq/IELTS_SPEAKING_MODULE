@@ -40,7 +40,7 @@ Software bugs are listed in [`BUGS.md`](BUGS.md); fix its critical ones before a
 | Privacy | Server logs contain what candidates said and are not covered by the 30-day deletion of saved tests (the container setup limits log age). Whether student voices may be processed on a rented host is undecided |
 | One server | Tests stop while it is down or being updated (accepted, decision D10) |
 | No rate limit per caller | `MAX_SESSIONS` and the overload guard bound GPU use only |
-| No automated tests in the repository | Removed in the cleanup (decision D11). Check changes with a mock-mode start, a live test and the load test |
+| Tests do not cover real models | `pytest` uses stand-ins for the models. Check changes that touch audio with a live test and the load test |
 
 ## 4. Measured performance
 
