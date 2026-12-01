@@ -97,7 +97,7 @@ person who receives outage alerts.
 
 ## Performance warning
 
-Our load test ran on an **RTX 3090** (`GPU_TEST_2026-11-26.md`): it stayed within the delay rule at up to 12 students and not at 16.
+Our load test ran on an **RTX 3090** (`PROJECT_SUMMARY.md`, section 4): it stayed within the delay rule at up to 12 students and not at 16.
 
 | GPU | Expectation (not tested) |
 |---|---|

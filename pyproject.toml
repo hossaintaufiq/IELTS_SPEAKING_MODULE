@@ -6,10 +6,5 @@ requires-python = ">=3.10,<3.14"
 dependencies = []
 
 [project.optional-dependencies]
-# Heavy runtime deps are installed on the GPU box only. Versions get pinned after the first benchmark.
+# Heavy runtime deps are installed where the service runs. Pinned versions: deploy/docker/requirements.txt.
 worker = ["pipecat-ai==0.0.108", "faster-whisper", "kokoro-onnx", "openai"]
-control = ["fastapi", "uvicorn", "httpx", "sqlalchemy", "redis", "celery"]
-dev = ["pytest"]
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]

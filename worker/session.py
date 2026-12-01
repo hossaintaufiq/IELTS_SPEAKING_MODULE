@@ -4,9 +4,6 @@ The browser sends mic audio (binary) and control messages (JSON: start / next_pa
 The voice pipeline reports each finished candidate answer to `on_candidate_turn`; this class decides
 what the examiner says next (fixed script lines, bank questions, or LLM-written questions that follow
 the candidate's answer), speaks it through TTS, and keeps the transcript and a run log.
-
-STATUS: logic is unit-tested with a fake LLM and task. The Pipecat side (TTSSpeakFrame, turn events)
-was checked on the GPU box for the earlier version; this rule-driven flow is new.
 """
 from __future__ import annotations
 
@@ -388,7 +385,7 @@ class ExamSession:
         self._pause_task = asyncio.create_task(self._answer_after_pause())
 
     def test_mode(self) -> None:
-        """No waiting and no acknowledgements: exact, instant behaviour for unit tests."""
+        """No waiting and no acknowledgements: exact, instant behaviour for scripted checks."""
         self.pause_s = self.p3_pause_s = self.other_pause_s = self.extra_s = 0.0
         self.short_extra_s = self.think_extra_s = 0.0
         self.max_wait_s = 60.0
