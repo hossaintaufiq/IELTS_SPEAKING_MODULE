@@ -162,7 +162,7 @@ Give port 8080 an https address before anyone outside the server uses it (`docs/
 | `RETENTION_DAYS` | Saved tests (transcript and recording) are deleted this many days after they were saved: at start, then every hour (default 30). `0` keeps them for ever; a value that is not a number also deletes nothing. Server logs are not covered. |
 | `MAX_RECORDING_S` | How much of a candidate's microphone is recorded per test, in seconds (default 1800). It is held in memory until the test ends: about 58 MB per test at the limit. A record whose recording was cut says `recording_truncated: true`. |
 | `ACCESS_CODE` | Optional code for the browser test bench pages (`/`, `/logs`). Does not apply to `/v1` or the monitor. |
-| `MONITOR_SLOW_S` | A reply slower than this many seconds counts as slow on the monitor (default 3). |
+| `MONITOR_SLOW_S` | A reply slower than this many seconds counts as slow on the monitor (default 8; typical delays are 3 to 5 s). |
 | `CAPTIONS` | `off` switches live captions off completely (the small caption model is not even loaded). Default on. |
 | `CAPTION_WINDOW_S` | Live captions re-decode only the last N seconds of speech (default 8; it was 15). |
 | `CAPTION_INTERVAL_S` | Seconds between caption updates (default 1.2; it was 0.9). |

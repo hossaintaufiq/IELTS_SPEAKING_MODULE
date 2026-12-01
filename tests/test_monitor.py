@@ -31,8 +31,8 @@ def test_percentiles():
     assert mon.percentile([5], 50) == 5
     values = list(range(1, 101))
     assert mon.percentile(values, 50) == 50 and mon.percentile(values, 95) == 95 and mon.percentile(values, 100) == 100
-    stats = mon.latency_stats([1.0, 2.0, 5.0])
-    assert stats["n"] == 3 and stats["max"] == 5.0 and stats["slow"] == 1 and stats["slow_over_s"] == mon.SLOW_REPLY_S
+    stats = mon.latency_stats([1.0, 5.0, 9.0])
+    assert stats["n"] == 3 and stats["max"] == 9.0 and stats["slow"] == 1 and stats["slow_over_s"] == mon.SLOW_REPLY_S
     assert mon.latency_stats([])["p95"] is None
 
 
@@ -80,9 +80,9 @@ def test_live_rows():
 
     s = sess.ExamSession(send=send, seed=3)
     s.external_user_id, s.device, s.started, s.status = "student-7", "Laptop", True, "running"
-    s.log = [{"type": "latency", "seconds": 1.5}, {"type": "latency", "seconds": 8.0}, {"type": "note", "text": "error in this turn: X"}]
+    s.log = [{"type": "latency", "seconds": 1.5}, {"type": "latency", "seconds": 9.0}, {"type": "note", "text": "error in this turn: X"}]
     [row] = mon.live_rows({s.test_id: s})
-    assert row["user"] == "student-7" and row["last_reply_s"] == 8.0 and row["slow_replies"] == 1 and row["errors"] == 1
+    assert row["user"] == "student-7" and row["last_reply_s"] == 9.0 and row["slow_replies"] == 1 and row["errors"] == 1
     assert SECRET_WORDS not in json.dumps(row)
 
 
@@ -196,3 +196,8 @@ def test_a_real_service_refuses_to_start_without_its_keys(monkeypatch):
     monkeypatch.delenv("SERVICE_API_KEYS")
     monkeypatch.setattr(server, "MOCK", True)
     asyncio.run(starters[0]())
+
+
+def test_a_typical_reply_delay_is_not_a_problem():
+    run = mon.summarise_run({"test_id": "12", "status": "completed", "latencies_s": [3.4, 5.2, 6.9], "events": []}, "run_a_12")
+    assert not run["failed"] and mon.latency_stats([8.5])["slow"] == 1
