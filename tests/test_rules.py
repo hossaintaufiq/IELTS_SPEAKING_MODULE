@@ -204,3 +204,19 @@ def test_local_spellings_may_be_repeated_back():
     from worker.examiner.vocab import unverified_echoes
     assert unverified_echoes("Do you cook kichuri at home?", ["During the monsoon I like warm food, like kichuri with eggs or fried fish."]) == []
     assert unverified_echoes("Do you play kabaddi?", ["Football's popular too, and kabaddi has its fans."]) == []
+
+
+@pytest.mark.parametrize("month", range(1, 13))
+def test_seasonal_topics_only_come_up_in_their_season(month):
+    bank = rules.load_bank()
+    seasons = {t["topic"]: t["season"] for t in bank["part1"] if t["season"]}
+    for seed in range(300):
+        plan = rules.choose_plan(bank, random.Random(seed), month=month)
+        assert len(plan["part1"]) == 5
+        for season in [seasons[t["topic"]] for t in plan["part1"] if t["topic"] in seasons] + [plan["cueCard"]["season"]]:
+            assert not season or month in rules.SEASON_MONTHS[season]
+
+
+def test_a_seasonal_topic_can_still_be_chosen_in_its_season():
+    chosen = {t["topic"] for seed in range(600) for t in rules.choose_plan(rng=random.Random(seed), month=1)["part1"]}
+    assert "Winter" in chosen

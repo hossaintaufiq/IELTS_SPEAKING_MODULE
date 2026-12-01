@@ -5,6 +5,7 @@ import json
 import os
 import random
 import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Awaitable, Callable
@@ -569,12 +570,21 @@ def load_bank() -> dict:
     return json.loads(BANK_PATH.read_text(encoding="utf-8"))
 
 
-def choose_plan(bank: dict | None = None, rng: random.Random | None = None) -> dict:
-    """Pick the Part 1 topics and one cue card."""
+# Months in Bangladesh when a seasonal topic is natural
+SEASON_MONTHS = {"summer": (3, 4, 5, 6), "monsoon": (6, 7, 8, 9), "winter": (11, 12, 1, 2)}
+
+
+def in_season(item: dict, month: int) -> bool:
+    return item.get("season") not in SEASON_MONTHS or month in SEASON_MONTHS[item["season"]]
+
+
+def choose_plan(bank: dict | None = None, rng: random.Random | None = None, month: int | None = None) -> dict:
+    """Pick the Part 1 topics and one cue card that suit the time of year."""
     bank, rng = bank or load_bank(), rng or random.Random()
-    card = rng.choice(bank["cueCards"])
+    month = month or time.localtime().tm_mon
+    card = rng.choice([c for c in bank["cueCards"] if in_season(c, month)])
     used = {card["theme"]}
-    topics = [t for t in bank["part1"] if len(t["questions"]) >= 3]
+    topics = [t for t in bank["part1"] if len(t["questions"]) >= 3 and in_season(t, month)]
     picked: list[dict] = []
 
     def pick(pool):
