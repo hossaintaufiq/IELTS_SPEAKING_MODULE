@@ -207,3 +207,24 @@ def test_a_finished_test_stays_completed_when_the_socket_then_drops(tmp_path, mo
     s, _ = finished("completed")
     s.abort()
     assert s.status == "completed" and s.end_reason == "completed"
+
+
+def test_the_service_closes_the_connection_after_done_and_the_result_is_ready(tmp_path, monkeypatch):
+    monkeypatch.setenv("SERVICE_API_KEYS", "k1")
+    monkeypatch.setattr(server, "MOCK", True)
+    monkeypatch.setattr(sess, "RUNS", tmp_path)
+    auth = {"Authorization": "Bearer k1"}
+    c = TestClient(server.app)
+    with c.websocket_connect("/v1/session?external_user_id=u1", headers=auth) as ws:
+        test_id = ws.receive_json()["id"]
+        ws.send_json({"action": "start"})
+        ws.send_json({"action": "end"})
+        done = False
+        while True:
+            message = ws.receive()
+            if message["type"] == "websocket.close":
+                break
+            done = done or '"done"' in (message.get("text") or "") and json.loads(message["text"])["type"] == "done"
+        assert done and message["code"] == 1000
+        result = c.get(f"/v1/tests/{test_id}/result", headers=auth)          # the caller has not closed its side yet
+        assert result.status_code == 200 and result.json()["status"] == "completed"
