@@ -18,7 +18,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 | ID | Severity | Bug | Confirmed |
 |---|---|---|---|
 | [B03](#b03) | Critical | A student can skip through the whole test | Reproduced |
-| [B05](#b05) | High | "Sorry?" is accepted as the candidate's name, and repeat requests are ignored in some stages | Reproduced |
 | [B06](#b06) | High | The examiner does nothing when the candidate goes silent | Reproduced |
 | [B07](#b07) | High | GPU memory is not given back after heavy load | Measured |
 | [B08](#b08) | Medium | The slow-reply overload guard never triggers | Measured |
@@ -48,20 +47,6 @@ went from the introduction to the end. Browser token connections use the same ha
   connections.
 
 ## High
-
-### B05
-**"Sorry?" is accepted as the name, and repeat requests are ignored in some stages.** Reproduced.
-
-| Stage | Student says | Examiner does |
-|---|---|---|
-| Introduction (full name) | "Sorry?" | Moves on to "what can I call you?" |
-| Name | "Sorry?" or "Pardon?" | "Thank you, Sorry." and starts Part 1 |
-| Name | "Just Rahim." | "Thank you, Just." |
-| Part 2 introduction | "Sorry, can you repeat that?" | Shows the cue card |
-| Part 2 follow-up | "Sorry, can you repeat that?" | Starts Part 3 |
-
-- **Cause:** repeat requests are handled only in Parts 1 and 3, and any one or two words count as a name (`extract_name` and `_respond` in
-  `worker/session.py`).
 
 ### B06
 **Nothing happens when the candidate goes silent.** Reproduced with 20 simulated minutes of silence: no prompt and no end in the
@@ -138,6 +123,7 @@ From code: topics marked monsoon, summer or winter in the question bank are chos
 | B01 | A normal answer is taken as "I want to finish", and the test can end. A finish request must be a whole sentence, and only a clear reply ends the test |
 | B02 | Normal answers count as off-topic questions, and the third ends the test. Only a turn that ends by asking the examiner something counts |
 | B04 | A normal answer is taken as "please repeat". A repeat request must be what the candidate said, not a word inside an answer |
+| B05 | "Sorry?" is accepted as the candidate's name, and repeat requests are ignored in some stages. Repeat requests work at every stage, and ordinary words are never taken as a name |
 
 ## Not listed here
 
