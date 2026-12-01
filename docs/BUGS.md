@@ -21,7 +21,6 @@ The review was not exhaustive, and nothing here was tried with a real student.
 | [B08](#b08) | Medium | The slow-reply overload guard never triggers | Measured |
 | [B14](#b14) | Medium | Some Part 3 questions assume things about the candidate | Live test |
 | [B15](#b15) | Medium | Language model questions often fall back to scripted ones | Live test |
-| [B16](#b16) | Low | The monitor marks ordinary tests as having problems | From code |
 | [B17](#b17) | Low | "Open log" in the monitor fails for older tests | From code |
 | [B18](#b18) | Low | A device label is shown on the monitor without escaping | From code |
 | [B19](#b19) | Low | Seasonal topics are asked all year | From code |
@@ -50,10 +49,6 @@ automatic restart did not trigger. A fix to its trigger was made afterwards and 
 
 ## Low
 
-### B16
-From code: a reply over 3 s counts as slow (`SLOW_REPLY_S` in `worker/monitor.py`) and any slow reply marks a test as a problem. Measured typical delays
-are 3 to 5 s, so most tests would be marked. `MONITOR_SLOW_S` changes the limit.
-
 ### B17
 From code: the monitor lists up to 100 recent tests, but the run list behind "Open log" returns only 40 (`list_runs` in `worker/server.py`,
 the `openlog` handler in `web/monitor.js`), so older ones show "no log saved".
@@ -81,6 +76,7 @@ From code: topics marked monsoon, summer or winter in the question bank are chos
 | B11 | Unrelated time questions are skipped as "already answered". A clock time only answers a question about the same activity |
 | B12 | The vast.ai runbook's start command cannot start the service. The runbook now uses the start script, which loads all three keys |
 | B13 | The test page distorts audio from 44.1 kHz microphones. The test page keeps the audio level at every microphone rate |
+| B16 | The monitor marks ordinary tests as having problems. A reply counts as slow only above 8 s, so ordinary tests are no longer marked as problems |
 
 ## Not listed here
 
