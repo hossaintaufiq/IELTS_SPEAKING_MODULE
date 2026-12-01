@@ -1,24 +1,4 @@
-"""Load test: N scripted candidates take a speaking test at the same time against a running server.
-
-Run it on the GPU box (or anywhere that can reach the server). One session first as the baseline, then more:
-
-    python -m eval.load_test --sessions 1 --report base.json
-    python -m eval.load_test --sessions 3 --baseline base.json
-    python -m eval.load_test --sessions 9 --baseline base.json --gpu --report nine.json
-
-What it measures, per session and overall:
-  * reply delay seen by the candidate: the end of their speech -> the first examiner audio. It includes the examiner's deliberate
-    patience (about 2 s waiting for a pause), so a single session has a floor of that; what matters is how much it GROWS with sessions.
-  * the same delay as the server counts it (its `latency` events), time to the first greeting, refusals (close code 1013 = full),
-    sessions that never got a reply, errors, how each test ended.
-  * with --gpu: the busiest the GPU got (utilisation and memory), sampled with nvidia-smi.
-Verdict: PASS when the p95 reply delay is at most the baseline's p95 plus --allow-extra-s (default 1.0), and/or under --max-p95; and
-nobody was refused, errored or left without a reply. Watch /monitor in a browser while it runs.
-
-What the candidates say: --audio synth (default, Kokoro speaks the scripted answers: needs kokoro_onnx), --audio wav --wav a.wav b.wav
-(your own 16 kHz mono recordings, e.g. saved test runs), or --audio fake (noise bursts: checks sessions and capacity only, the speech
-model hears no words, so reply delays are NOT meaningful).
-"""
+"""Load test: many scripted candidates take a test at once."""
 from __future__ import annotations
 
 import argparse
@@ -32,12 +12,11 @@ import time
 import wave
 from pathlib import Path
 
-RATE, CHUNK = 16000, 640           # 16 kHz, 40 ms of audio per message, like the browser
+RATE, CHUNK = 16000, 640  # 16 kHz, 40 ms per message
 
 
-# ---- pure parts ---------------------------------------------------------------------------------------
+# Results
 def percentile(values: list[float], p: float) -> float | None:
-    """Nearest-rank percentile, p in 0-100; None for no data."""
     if not values:
         return None
     ordered = sorted(values)
@@ -53,8 +32,8 @@ def summarise(results: list[dict]) -> dict:
     return {
         "sessions": len(results), "ran": len(ran), "refused": sum(1 for r in results if r.get("refused")),
         "failed": [r["failed"] for r in results if r.get("failed")],
-        "reply_delay": stats([d for r in ran for d in r["delays"]]),                  # what the candidate experienced
-        "server_delay": stats([d for r in ran for d in r["server_delays"]]),          # what the server measured (its latency events)
+        "reply_delay": stats([d for r in ran for d in r["delays"]]),
+        "server_delay": stats([d for r in ran for d in r["server_delays"]]),
         "first_audio": stats([r["first_audio_s"] for r in ran if r.get("first_audio_s") is not None]),
         "no_reply": sum(r["no_reply"] for r in ran), "turns": sum(len(r["delays"]) + r["no_reply"] for r in ran),
         "errors": [e for r in ran for e in r["errors"]],
@@ -63,7 +42,6 @@ def summarise(results: list[dict]) -> dict:
 
 
 def verdict(summary: dict, baseline_p95: float | None, allow_extra_s: float, max_p95: float | None) -> tuple[bool, list[str]]:
-    """(passed, reasons it did not)."""
     why = []
     p95 = summary["reply_delay"]["p95"]
     if summary["refused"]:
@@ -85,7 +63,7 @@ def verdict(summary: dict, baseline_p95: float | None, allow_extra_s: float, max
 
 
 def read_wav(path: str) -> list[int]:
-    """16 kHz mono PCM16 samples of a recording; anything else is refused with a clear message (no silent resampling)."""
+    """Samples from a 16 kHz mono WAV file."""
     with wave.open(path, "rb") as w:
         if (w.getframerate(), w.getnchannels(), w.getsampwidth()) != (RATE, 1, 2):
             raise SystemExit(f"{path}: need 16000 Hz mono 16-bit, got {w.getframerate()} Hz, {w.getnchannels()} ch, {8 * w.getsampwidth()}-bit")
@@ -95,7 +73,7 @@ def read_wav(path: str) -> list[int]:
 
 
 class Bank:
-    """The candidate's utterances, handed out in turn (each session starts at a different one, so they do not all say the same thing)."""
+    """The candidates' answers."""
 
     def __init__(self, short: list, long: list):
         self.short, self.long, self._i = short, long, 0
@@ -108,7 +86,7 @@ class Bank:
         return self.long[0]
 
 
-# ---- one candidate -------------------------------------------------------------------------------------
+# One candidate
 async def candidate(i: int, cfg, bank: Bank, np, websockets) -> dict:
     res = {"n": i, "delays": [], "server_delays": [], "no_reply": 0, "errors": [], "turns_done": 0, "first_audio_s": None}
     await asyncio.sleep(i * cfg.ramp_s)
@@ -127,7 +105,6 @@ async def candidate(i: int, cfg, bank: Bank, np, websockets) -> dict:
     st = {"phase": "", "last_audio": None, "audio_bytes": 0, "done": None, "closed": False, "t0": time.perf_counter()}
 
     async def ws_send(data):
-        """Send, or note that the server has closed the socket (a full server closes it at once: that is a refusal, not a failure)."""
         try:
             await ws.send(data)
         except Exception:
@@ -162,7 +139,7 @@ async def candidate(i: int, cfg, bank: Bank, np, websockets) -> dict:
     nxt = {"t": time.perf_counter()}
 
     async def tick():
-        """Wait for the next 40 ms slot (absolute schedule, so sending many sessions does not drift)."""
+        """Wait for the next 40 ms slot."""
         nxt["t"] += CHUNK / RATE
         await asyncio.sleep(max(0.0, nxt["t"] - time.perf_counter()))
 
@@ -174,7 +151,7 @@ async def candidate(i: int, cfg, bank: Bank, np, websockets) -> dict:
             await tick()
 
     async def idle(seconds: float, until=None) -> bool:
-        """Keep the microphone open (silence) for up to `seconds`, or until `until()` is true. True if `until` became true."""
+        """Send silence until the time passes or `until` is true."""
         end = time.perf_counter() + seconds
         while time.perf_counter() < end and not st["closed"]:
             if until and until():
@@ -184,7 +161,7 @@ async def candidate(i: int, cfg, bank: Bank, np, websockets) -> dict:
         return bool(until and until())
 
     async def examiner_quiet(timeout=60.0):
-        """Wait until the examiner has finished speaking (no audio for 1.6 s, after some started)."""
+        """Wait until the examiner stops speaking."""
         end = time.perf_counter() + timeout
         while time.perf_counter() < end and not st["closed"] and not st["done"]:
             la = st["last_audio"]
@@ -193,8 +170,7 @@ async def candidate(i: int, cfg, bank: Bank, np, websockets) -> dict:
             await idle(0.2)
 
     async def say_measured(pcm) -> float | None:
-        """Speak one utterance, keep the mic open, and return the seconds from the end of the speech to the first examiner audio
-        (None: no reply within --reply-timeout)."""
+        """Speak and return the reply delay, or None."""
         await examiner_quiet()
         base_bytes = st["audio_bytes"]
         nxt["t"] = time.perf_counter()
@@ -215,7 +191,7 @@ async def candidate(i: int, cfg, bank: Bank, np, websockets) -> dict:
         await ws_send(json.dumps({"action": "start"}))
         await idle(30, until=lambda: st["audio_bytes"] > 0 or st["closed"])
         if st["closed"] and st["audio_bytes"] == 0:
-            res["refused"] = True                      # closed straight away: the server is full (1013) or still starting
+            res["refused"] = True  # refused: full or starting
             res["close_code"] = getattr(ws, "close_code", None)
             return res
 
@@ -227,18 +203,18 @@ async def candidate(i: int, cfg, bank: Bank, np, websockets) -> dict:
             else:
                 res["delays"].append(d)
 
-        for k in range(cfg.turns):                     # name, then Part 1 questions
+        for k in range(cfg.turns):
             if st["closed"] or st["done"]:
                 break
             await turn(bank.next(offset=i))
         if cfg.part2 and not (st["closed"] or st["done"]):
-            for _ in range(4):                         # skip ahead to the long turn: intro -> card -> preparation -> talk
+            for _ in range(4):
                 if st["phase"] == "part2_speak":
                     break
                 await ws_send(json.dumps({"action": "next_part"}))
                 await idle(3, until=lambda: st["phase"] == "part2_speak")
             if st["phase"] == "part2_speak":
-                await turn(bank.talk())                # a long answer: the heaviest thing a student does to the speech model
+                await turn(bank.talk())
                 for _ in range(2):
                     if not (st["closed"] or st["done"]):
                         await turn(bank.next(offset=i))
@@ -258,7 +234,7 @@ async def candidate(i: int, cfg, bank: Bank, np, websockets) -> dict:
     return res
 
 
-# ---- GPU sampling --------------------------------------------------------------------------------------
+# GPU sampling
 class GpuSampler:
     def __init__(self):
         self.util, self.mem, self.total, self._stop, self.available = [], [], 0, threading.Event(), True
@@ -289,7 +265,7 @@ class GpuSampler:
                 "mem_max_mb": max(self.mem), "mem_total_mb": self.total}
 
 
-# ---- run -----------------------------------------------------------------------------------------------
+# Run
 def build_bank(cfg, np) -> Bank:
     from eval.ws_flow import PART1, PART2, PART3
 

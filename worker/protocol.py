@@ -1,10 +1,4 @@
-"""Browser <-> server WebSocket protocol, as a Pipecat frame serializer.
-
-Browser to server:  binary = mic audio, PCM16 mono 16 kHz.   text = JSON control {"action": ...}
-Server to browser:  binary = examiner audio, PCM16 mono 24 kHz.   text = JSON events (see session.py)
-
-Plain PCM instead of Pipecat's protobuf format, so the browser needs no extra libraries.
-"""
+"""WebSocket messages: binary is audio (16 kHz in, 24 kHz out), text is JSON."""
 from __future__ import annotations
 
 import json

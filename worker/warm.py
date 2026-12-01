@@ -1,12 +1,4 @@
-"""Load the heavy models once, at server start, and share them between sessions.
-
-Without this every new test reloads Whisper and Kokoro (about 10 s before the examiner speaks).
-`install()` wraps the model constructors in a cache, so Pipecat's services and our caption tap get
-the already-loaded instance. `preload()` builds them once so the first session is fast too.
-
-Shared instances are used by one test at a time in this test bench. Before serving several
-students at once, check thread-safety and per-model concurrency (not verified; see docs/PROJECT_SUMMARY.md).
-"""
+"""Loads the models once at startup and shares them between tests."""
 from __future__ import annotations
 
 import logging
@@ -30,7 +22,7 @@ def _cached(cls):
 
 
 def install() -> None:
-    """Must run before pipecat's kokoro service module is imported."""
+    """Run before importing pipecat's Kokoro service."""
     global _installed
     if _installed:
         return
@@ -43,7 +35,7 @@ def install() -> None:
 
 
 def preload() -> None:
-    """Build every model once (blocking). Run in a thread at startup."""
+    """Load every model (blocking)."""
     from faster_whisper import WhisperModel
     from kokoro_onnx import Kokoro
 
@@ -51,16 +43,16 @@ def preload() -> None:
     compute = os.getenv("WHISPER_COMPUTE", "float16")
     from worker import caption_budget
     names = {os.getenv("WHISPER_MODEL", "large-v3-turbo")}
-    if caption_budget.enabled():                       # CAPTIONS=off: the small caption model is never needed, so it is not loaded
+    if caption_budget.enabled():
         names.add(os.getenv("CAPTION_MODEL", "small.en"))
     for name in sorted(names):
         WhisperModel(name, device=device, compute_type=compute)
         log.info("preloaded whisper %s", name)
-    # Same arguments the Pipecat service passes, so it hits the cache.
+    # Same arguments as Pipecat, so the cache is used.
     from pathlib import Path
     Kokoro(str(Path(os.getenv("KOKORO_MODEL", "models/cache/kokoro-v1.0.onnx"))),
            str(Path(os.getenv("KOKORO_VOICES", "models/cache/voices-v1.0.bin"))))
     log.info("preloaded kokoro")
-    import pipecat.services.kokoro.tts  # noqa: F401  (import cost paid now, not on the first Start)
+    import pipecat.services.kokoro.tts  # noqa: F401
     import pipecat.services.whisper.stt  # noqa: F401
     log.info("models ready")

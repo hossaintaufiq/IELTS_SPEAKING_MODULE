@@ -1,13 +1,4 @@
-"""Live voice pipeline for one student session (Pipecat 0.0.x API).
-
-    browser WebSocket -> VAD/turn detection -> faster-whisper STT -> LLM (local, OpenAI-compatible)
-        -> Kokoro TTS -> browser WebSocket
-
-Everything runs on the local GPU server; the LLM URL points at our own vLLM, never a hosted API.
-
-Written against the Pipecat 0.0.108 API. Heavy imports are inside build_task() so the rest of the
-package imports without them.
-"""
+"""Voice pipeline for one test: audio in, speech to text, voice, audio out."""
 from __future__ import annotations
 
 import os
@@ -27,7 +18,6 @@ class WorkerConfig:
     kokoro_voices_path: str = field(default_factory=lambda: os.getenv("KOKORO_VOICES", "models/cache/voices-v1.0.bin"))
     kokoro_voice: str = field(default_factory=lambda: os.getenv("KOKORO_VOICE", "bf_emma"))
     caption_model: str = field(default_factory=lambda: os.getenv("CAPTION_MODEL", "small.en"))
-    # Voice-activity detection. Defaults were too strict for a normal mic (min_volume 0.6 heard nothing).
     vad_confidence: float = field(default_factory=lambda: float(os.getenv("VAD_CONFIDENCE", "0.5")))
     vad_min_volume: float = field(default_factory=lambda: float(os.getenv("VAD_MIN_VOLUME", "0.0")))
     vad_start_secs: float = field(default_factory=lambda: float(os.getenv("VAD_START_SECS", "0.2")))
@@ -35,7 +25,7 @@ class WorkerConfig:
 
 
 def build_task(websocket, cfg: WorkerConfig, session):
-    """Create the PipelineTask for one student. `websocket` is an accepted FastAPI WebSocket."""
+    """Create the pipeline task for one test."""
     from pipecat.audio.vad.silero import SileroVADAnalyzer
     from pipecat.audio.vad.vad_analyzer import VADParams
     from pipecat.pipeline.pipeline import Pipeline
@@ -72,8 +62,7 @@ def build_task(websocket, cfg: WorkerConfig, session):
         settings=KokoroTTSService.Settings(voice=cfg.kokoro_voice),
     )
 
-    # The aggregator is used only for voice-activity + end-of-turn detection; it gives us the finished
-    # answer. The company's rule engine (ExamSession) decides what the examiner says, not a chat LLM.
+    # Used only to detect the end of a turn.
     context = LLMContext([])
     user_agg, _unused = LLMContextAggregatorPair(
         context, user_params=LLMUserAggregatorParams(vad_analyzer=SileroVADAnalyzer(params=VADParams(
@@ -109,8 +98,7 @@ def build_task(websocket, cfg: WorkerConfig, session):
 
     @transport.event_handler("on_client_disconnected")
     async def _left(_transport, _websocket):
-        # The page was closed, refreshed or lost: end this test now. Without this the pipeline waits for its idle timeout
-        # (minutes) and the test keeps its place, so the next candidate is told the server is full.
+        # End the test as soon as the browser disconnects.
         await task.cancel()
 
     return task

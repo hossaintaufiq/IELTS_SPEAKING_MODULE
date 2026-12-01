@@ -1,9 +1,4 @@
-"""Automated full-exam probe: a scripted candidate takes Part 1 -> 2 -> 3 against the live server.
-
-Each answer is synthesised with Kokoro and streamed as 16 kHz PCM like the browser does. Answers
-contain distinctive details (names, places) so we can see whether the examiner's next questions
-actually follow them. Run ON the GPU box:  python -m eval.ws_flow
-"""
+"""Runs a full scripted test against the server: python -m eval.ws_flow"""
 from __future__ import annotations
 
 import argparse
@@ -77,20 +72,20 @@ async def main(args):
             await speak(a)
             await asyncio.sleep(1.5)
             await examiner_quiet()
-        await ws.send(json.dumps({"action": "next_part"}))     # -> Part 2 prep (mic paused)
+        await ws.send(json.dumps({"action": "next_part"}))
         await asyncio.sleep(2)
         await examiner_quiet()
-        await ws.send(json.dumps({"action": "next_part"}))     # -> Part 2 speaking
+        await ws.send(json.dumps({"action": "next_part"}))
         await examiner_quiet()
         await speak(PART2)
         await asyncio.sleep(1)
-        await ws.send(json.dumps({"action": "next_part"}))     # -> follow-up questions
+        await ws.send(json.dumps({"action": "next_part"}))
         await asyncio.sleep(2)
         await examiner_quiet()
         await speak(PART2_FOLLOW)
         await asyncio.sleep(1.5)
         await examiner_quiet()
-        await ws.send(json.dumps({"action": "next_part"}))     # -> Part 3
+        await ws.send(json.dumps({"action": "next_part"}))
         await asyncio.sleep(2)
         await examiner_quiet()
         for a in PART3:

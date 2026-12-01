@@ -1,7 +1,4 @@
-"""What the monitoring page shows: the service as a whole (health, capacity), the tests running now, the recent tests, latency and failures.
-
-Read only. It never touches a running test, and it never returns what anyone said: ids, phases, timings and error text only.
-"""
+"""Data for the monitoring page (never includes what was said)."""
 from __future__ import annotations
 
 import json
@@ -12,14 +9,12 @@ from collections import deque
 from pathlib import Path
 
 STARTED = time.time()
-SLOW_REPLY_S = float(os.getenv("MONITOR_SLOW_S", "3.0"))      # a reply slower than this (candidate stops -> first examiner audio) counts as slow
-RECENT_RUNS = 100                                              # how many saved tests are read for the recent list and the latency figures
+SLOW_REPLY_S = float(os.getenv("MONITOR_SLOW_S", "3.0"))
+RECENT_RUNS = 100
 
 
-# ---- failures feed: warnings and errors logged by the service --------------------------------------------------
+# Recent warnings and errors
 class RingHandler(logging.Handler):
-    """Keeps the last warnings/errors of the 'speaking' loggers in memory, newest last."""
-
     def __init__(self, size: int = 200):
         super().__init__(level=logging.WARNING)
         self.rows: deque[dict] = deque(maxlen=size)
@@ -30,7 +25,7 @@ class RingHandler(logging.Handler):
             if record.exc_info and record.exc_info[0]:
                 text += f" [{record.exc_info[0].__name__}: {record.exc_info[1]}]"
             self.rows.append({"at": round(record.created, 2), "level": record.levelname, "source": record.name, "message": text[:300]})
-        except Exception:        # logging must never break the service
+        except Exception:
             pass
 
 
@@ -38,23 +33,21 @@ FAILURES = RingHandler()
 
 
 def install_failure_log() -> None:
-    """Attach the ring to the 'speaking' logger once (the server imports this at start-up; tests may call it again)."""
     root = logging.getLogger("speaking")
     if FAILURES not in root.handlers:
-        root.addHandler(FAILURES)        # the handler itself keeps only WARNING and above
+        root.addHandler(FAILURES)
 
 
 def recent_failures(limit: int = 50) -> list[dict]:
     return list(FAILURES.rows)[-limit:][::-1]
 
 
-# ---- numbers -------------------------------------------------------------------------------------------------
+# Numbers
 def percentile(values: list[float], p: float) -> float | None:
-    """Nearest-rank percentile (p in 0-100); None for no data."""
     if not values:
         return None
     ordered = sorted(values)
-    rank = max(1, -(-len(ordered) * p // 100))          # ceil without importing math
+    rank = max(1, -(-len(ordered) * p // 100))
     return round(ordered[int(rank) - 1], 2)
 
 
@@ -63,7 +56,7 @@ def latency_stats(values: list[float]) -> dict:
             "slow": sum(1 for v in values if v > SLOW_REPLY_S), "slow_over_s": SLOW_REPLY_S}
 
 
-# ---- live tests ----------------------------------------------------------------------------------------------
+# Live tests
 def live_rows(sessions: dict) -> list[dict]:
     rows = []
     for test_id, s in sessions.items():
@@ -80,8 +73,8 @@ def live_rows(sessions: dict) -> list[dict]:
     return rows
 
 
-# ---- saved tests ---------------------------------------------------------------------------------------------
-_CACHE: dict[str, tuple[float, dict]] = {}       # file -> (modified time, summary): a saved test never changes, so it is read once
+# Saved tests
+_CACHE: dict[str, tuple[float, dict]] = {}
 
 
 def summarise_run(record: dict, name: str) -> dict:
@@ -91,7 +84,7 @@ def summarise_run(record: dict, name: str) -> dict:
     stamps = [e["at"] for e in events if "at" in e]
     started = record.get("started_at") or (stamps[0] if stamps else None)
     ended = record.get("ended_at") or (stamps[-1] if stamps else None)
-    status = record.get("status") or "unknown"       # saved before the service shell existed: no status
+    status = record.get("status") or "unknown"
     slow = sum(1 for v in lat if v > SLOW_REPLY_S)
     problems = []
     if status in ("aborted", "failed"):
@@ -111,7 +104,7 @@ def summarise_run(record: dict, name: str) -> dict:
 
 
 def recent_runs(runs_dir: Path, limit: int = RECENT_RUNS) -> tuple[list[dict], list[float]]:
-    """(summaries, every reply delay in them), newest first. Unreadable files are skipped, not fatal."""
+    """Return (summaries, reply delays), newest first."""
     if not runs_dir.exists():
         return [], []
     files = sorted(runs_dir.glob("run_*.json"), key=lambda f: f.stat().st_mtime, reverse=True)[:limit]
@@ -128,7 +121,7 @@ def recent_runs(runs_dir: Path, limit: int = RECENT_RUNS) -> tuple[list[dict], l
                 continue
             _CACHE[str(f)] = cached
         item = cached[1]
-        if item["summary"]["id"] in seen:            # a finished test is saved twice (at the end and when the socket closes): list it once
+        if item["summary"]["id"] in seen:
             continue
         seen.add(item["summary"]["id"])
         out.append(item["summary"])
@@ -152,6 +145,6 @@ def snapshot(*, sessions: dict, runs_dir: Path, max_tests: int, ready: bool, mod
         "counts": counts,
         "recent": runs,
         "failures": recent_failures(),
-        "load": load or {},               # overload guard: recent reply delay, GPU memory, refusals by reason (worker/load_guard.py)
-        "captions": captions or {},       # live-caption limits and how many updates were decoded or skipped (worker/caption_budget.py)
+        "load": load or {},
+        "captions": captions or {},
     }

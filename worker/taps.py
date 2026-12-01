@@ -1,4 +1,4 @@
-"""Pipeline taps: observe frames to feed transcripts, interruptions and latency to the session."""
+"""Pipeline observers: captions, interruptions and reply delay."""
 from __future__ import annotations
 
 import time
@@ -24,8 +24,6 @@ from worker import caption_budget as caps
 
 
 class UserTextTap(FrameProcessor):
-    """Sits after STT. Reports what the candidate said; in Part 2 it swallows the text (held)."""
-
     def __init__(self, session):
         super().__init__()
         self.session = session
@@ -34,12 +32,12 @@ class UserTextTap(FrameProcessor):
         await super().process_frame(frame, direction)
         if isinstance(frame, TranscriptionFrame) and frame.text.strip():
             if not await self.session.on_user_text(frame.text.strip()):
-                return  # held for the Part 2 monologue; do not trigger an LLM reply
+                return
         await self.push_frame(frame, direction)
 
 
 class OutputTap(FrameProcessor):
-    """Sits after TTS. Reports examiner text, interruptions and user-stop -> first-audio latency."""
+    """Report examiner speech, interruptions and reply delay."""
 
     def __init__(self, session, send):
         super().__init__()
@@ -64,27 +62,17 @@ class OutputTap(FrameProcessor):
 
 
 class LiveCaptionTap(FrameProcessor):
-    """Streams a rolling partial transcript while the candidate speaks (live captions).
+    """Send rough live captions while the candidate speaks."""
 
-    Sits right after the transport input. It listens for the VAD speaking frames (broadcast from the
-    user aggregator) and every `interval` seconds transcribes the audio so far with a small, fast
-    Whisper, sending {"type": "interim", "text": ...}. The accurate final transcript still comes from
-    the main STT; the page replaces the caption with it.
-
-    Captions are limited so that they cannot starve the real answers (see worker/caption_budget.py): only the last few seconds are
-    decoded, updates are spaced out, only a few decodes run at once in the whole server (a caption that finds them busy is skipped),
-    and CAPTIONS=off switches decoding off entirely. The speaking/stopped callbacks to the session work in every case.
-    """
-
-    PRE_ROLL = 16000 * 2 * 4 // 10     # 0.4 s of 16 kHz PCM16, so the first word is not cut off
+    PRE_ROLL = 16000 * 2 * 4 // 10  # 0.4 s kept so the first word is not cut
 
     def __init__(self, send, model_name: str = "small.en", device: str = "cuda",
                  compute_type: str = "float16", interval: float | None = None, on_start=None, on_stop=None):
         super().__init__()
         self._enabled = caps.enabled()
         self._send, self._interval = send, caps.interval_s() if interval is None else interval
-        self._max_bytes = int(caps.window_s() * 16000 * 2)       # never transcribe more than the last few seconds
-        self._on_start, self._on_stop = on_start, on_stop     # tell the session when the candidate talks
+        self._max_bytes = int(caps.window_s() * 16000 * 2)
+        self._on_start, self._on_stop = on_start, on_stop
         self._cfg = (model_name, device, compute_type)
         self._model = None
         self._pre = bytearray()
@@ -115,14 +103,14 @@ class LiveCaptionTap(FrameProcessor):
         last = ""
         while self._active:
             await asyncio.sleep(self._interval)
-            if not self._active or len(self._buf) < 16000 * 2 // 2:    # need at least 0.5 s
+            if not self._active or len(self._buf) < 16000 * 2 // 2:
                 continue
-            if not caps.BUDGET.try_acquire():      # the GPU is busy with other captions: skip this update, the next one covers it
+            if not caps.BUDGET.try_acquire():
                 continue
             pcm = bytes(self._buf[-self._max_bytes:])
             try:
                 text = await loop.run_in_executor(None, self._transcribe, pcm)
-            except Exception:   # a failed caption must never break the exam
+            except Exception:
                 continue
             finally:
                 caps.BUDGET.release()

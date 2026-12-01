@@ -1,11 +1,4 @@
-"""Automated end-to-end probe: talk to the running test server like the browser does.
-
-Synthesises a spoken sentence with Kokoro, streams it as 16 kHz PCM in real time over /ws, and
-prints every server event with timestamps. Lets us measure STT correctness and reply delay
-without a human speaking. Run it ON the GPU box (needs kokoro-onnx, websockets, numpy).
-
-    python -m eval.ws_probe "My name is Rahim Ahmed and I live in Dhaka." --wait 25
-"""
+"""Sends one spoken sentence to the server and prints the events."""
 from __future__ import annotations
 
 import argparse
@@ -27,7 +20,7 @@ def synth(text: str, model: str, voices: str, voice: str = "am_adam") -> np.ndar
 
 async def run(args) -> None:
     pcm16 = (synth(args.text, args.model, args.voices) * 32767).astype(np.int16)
-    pcm16 = np.concatenate([pcm16, np.zeros(16000 * 2, dtype=np.int16)])   # 2 s of silence ends the turn
+    pcm16 = np.concatenate([pcm16, np.zeros(16000 * 2, dtype=np.int16)])  # silence ends the turn
     t0 = time.perf_counter()
     audio_bytes = 0
     t_first_audio_after = None
@@ -50,7 +43,6 @@ async def run(args) -> None:
 
         task = asyncio.create_task(reader())
         await ws.send(json.dumps({"action": "start"}))
-        # Wait for the intro to begin (the first connection loads models, ~15 s), then for it to finish.
         while audio_bytes == 0 and time.perf_counter() - t0 < 60:
             await asyncio.sleep(0.2)
         last, quiet_since = audio_bytes, time.perf_counter()
@@ -60,10 +52,10 @@ async def run(args) -> None:
                 last, quiet_since = audio_bytes, time.perf_counter()
         print(f"{time.perf_counter()-t0:6.2f}s  >>> candidate starts speaking: {args.text!r}")
         speech_len = len(pcm16) - 32000
-        for i in range(0, len(pcm16), 640):                  # 40 ms chunks, real-time pace
+        for i in range(0, len(pcm16), 640):
             await ws.send(pcm16[i:i + 640].tobytes())
             if i + 640 >= speech_len and t_sent_end is None:
-                t_sent_end = time.perf_counter() - t0        # the moment real speech ends
+                t_sent_end = time.perf_counter() - t0
                 print(f"{t_sent_end:6.2f}s  >>> candidate stops talking (2 s of silence follows)")
             await asyncio.sleep(0.04)
         await asyncio.sleep(args.wait)
