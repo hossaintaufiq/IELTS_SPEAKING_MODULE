@@ -73,6 +73,8 @@ VOICE_GRACE_S = 2.0  # silence needed before Part 2 prompts
 P2_FINISH_SENTENCE_S = 10  # extra time to finish at two minutes
 P2_TRANSCRIPT_WAIT_S = 2.5  # wait for the last words to be transcribed
 PART3_GRACE_S = 25  # silence after Part 3 time before closing
+SILENT_LIMIT = 3  # unanswered questions in a row before the test ends
+SILENCE_PHASES = (INTRO, NAME, PART1, PART2_INTRO, PART2_FOLLOWUP, PART3)  # Part 2 talk has its own prompts
 NAME_GIVEN = re.compile(r"\b(?:my (?:full )?name is|i am|i'm|this is|it is|it's)\s+[A-Za-z]{2,}", re.I)
 META_TALK = re.compile(r"\b(conversation|discussion|you (?:say|said|mention\w*|told|talked?)|talk(?:ed|ing)? about|topic)\b", re.I)
 _QSTOP = {"what", "about", "would", "could", "your", "that", "this", "there", "their", "with", "have", "does", "tell",
@@ -152,6 +154,10 @@ class ExamSession:
         self._p2_time_said = False
         self._end_task: asyncio.Task | None = None
         self.await_audio = False
+        self.silence_s = float(os.getenv("SILENCE_S", "10"))
+        self._said_at = 0.0
+        self._repeated = False         # the current question was repeated after silence
+        self._unanswered = 0
         # Waiting time before replying (seconds)
         self.pause_s = float(os.getenv("ANSWER_PAUSE_S", "2.2"))
         self.p3_pause_s = float(os.getenv("PART3_PAUSE_S", "3.0"))
@@ -241,7 +247,7 @@ class ExamSession:
         from pipecat.frames.frames import TTSSpeakFrame
 
         self.history.append(("examiner", text))
-        self._answer_since = None
+        self._answer_since, self._said_at = None, self.clock()
         if self.await_audio:
             self._line_due = self.clock()
         if self.stt is not None:
@@ -318,6 +324,7 @@ class ExamSession:
             if self._pending and not self._responding and self.phase != PART2_SPEAK:
                 self._restart_wait()
             return
+        self._repeated, self._unanswered = False, 0
         await self.emit({"type": "transcript", "role": "user", "text": text})
         done_talking = self.phase == PART2_SPEAK and is_done_talking(text)
         if self.phase == PART2_SPEAK and not self.confirm_end and (done_talking or not is_finish_request(text)):
@@ -829,7 +836,52 @@ class ExamSession:
             self._cut_next, self._responding = False, False
         return True
 
+    def _busy(self) -> bool:
+        """True while either side is speaking or an answer is being handled."""
+        return bool(self._pending or self._responding or self._speaking_now() or self.listening_blocked() or self._line_waiting())
+
+    async def _check_silence(self) -> None:
+        """No answer: repeat the question, then move on; end after several in a row."""
+        if self.phase not in SILENCE_PHASES or self._busy():
+            return
+        if self.clock() - max(self._said_at, self._bot_stopped_at, self._last_voice_at, self._phase_start) < self.silence_s:
+            return
+        if self.confirm_end:
+            self.confirm_end = False
+            await self.say(f"{SCRIPT['finishContinue']} {self.last_question}".strip())
+        elif not self._repeated:
+            self._repeated = True
+            await self.say(self.last_question, origin="repeat")
+        else:
+            self._repeated = False
+            if self._last_voice_at < self._said_at:  # speech that was not recognised never ends the test
+                self._unanswered += 1
+            await self.emit({"type": "note", "text": f"no answer ({self._unanswered} of {SILENT_LIMIT} in a row)"})
+            if self._unanswered >= SILENT_LIMIT:
+                await self.close(reason="no_response")
+            else:
+                await self._move_on()
+
+    async def _move_on(self) -> None:
+        """Go to the next question without an answer."""
+        if self.phase == PART1 and self.elapsed() < self.cfg["p1_max"]:
+            await self.next_topic_or_part2()
+        elif self.phase == PART3:
+            left = self.unasked(self.plan["part3"]["questions"]) or self.unasked(PART3_FOLLOW_UPS)
+            if not left:
+                await self.close()
+                return
+            self.part3_q += 1
+            self.asked.append(left[0])
+            self.last_question = left[0]
+            await self.say(f"{SCRIPT['part2MoveOn']} {left[0]}", origin="bank")
+        else:
+            await self.skip_part()
+
     async def _on_tick(self, limit) -> None:
+        if self.clock() - self.t0 >= self.cfg["total_max"] and not self._busy():
+            await self.close()
+            return
         if self.phase in (PART1, PART3) and await self._check_answer_cap():
             return
         if self.phase == PART2_PREP and self.elapsed() >= limit:
@@ -844,8 +896,10 @@ class ExamSession:
             else:
                 await self._part2_silence_check()
         elif self.phase == PART3 and self.elapsed() >= (limit or 0) + PART3_GRACE_S:
-            if not (self._pending or self._responding or self._speaking_now() or self.listening_blocked()):
+            if not self._busy():
                 await self.close(reason="no_response")
+        else:
+            await self._check_silence()
 
     async def _part2_silence_check(self) -> None:
         """Prompt a silent candidate in Part 2, then move on."""

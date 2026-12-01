@@ -104,7 +104,7 @@ Text frames, JSON with a `type`:
 
 `done.reason` **[new]**:
 `completed` (normal finish), `ended_by_candidate` (`end` action or the candidate asked to finish), `off_topic` (limit of irrelevant questions reached),
-`no_response` (silence at the end of Part 3), `skipped_to_end` (`next_part` past Part 3), `error`.
+`no_response` (the candidate stopped answering), `skipped_to_end` (`next_part` past Part 3), `error`.
 
 ### 3.3 Close codes
 `1000` normal end after `done`. `1013` service full, busy, starting or restarting (try again later; `/health` `accepting` says when). `1011` internal error. If the caller drops the connection mid-test the test is saved as
