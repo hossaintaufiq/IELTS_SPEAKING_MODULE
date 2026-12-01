@@ -108,7 +108,7 @@ Text frames, JSON with a `type`:
 
 ### 3.3 Close codes
 `1000` normal end after `done`. `1013` service full, busy, starting or restarting (try again later; `/health` `accepting` says when). `1011` internal error. If the caller drops the connection mid-test the test is saved as
-`status: "aborted"` with whatever happened so far. There is no resume in v1. **[exists as abort+save; status is new]**
+`status: "aborted"` with whatever happened so far. If the service itself dies during a test, the record kept is the last periodic save (every 30 s), with `status: "aborted"`, `end_reason: "interrupted"`. There is no resume in v1. **[exists as abort+save; status is new]**
 
 ## 4. Results (HTTP, Bearer auth) **[new]**
 | Call | Returns |

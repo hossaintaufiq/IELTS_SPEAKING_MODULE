@@ -132,6 +132,7 @@ def recent_runs(runs_dir: Path, limit: int = RECENT_RUNS) -> tuple[list[dict], l
 def snapshot(*, sessions: dict, runs_dir: Path, max_tests: int, ready: bool, models_error: str, mock: bool, version: str,
              captions: dict | None = None, load: dict | None = None) -> dict:
     runs, delays = recent_runs(runs_dir)
+    runs = [r for r in runs if r["id"] not in sessions]          # a running test is listed under "live"
     counts = {"completed": 0, "aborted": 0, "failed": 0, "unknown": 0}
     for r in runs:
         counts[r["status"] if r["status"] in counts else "unknown"] += 1
