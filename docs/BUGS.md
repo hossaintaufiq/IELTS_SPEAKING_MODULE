@@ -18,14 +18,13 @@ The review was not exhaustive, and nothing here was tried with a real student.
 | ID | Severity | Bug | Confirmed |
 |---|---|---|---|
 | [B07](#b07) | High | GPU memory is not given back after heavy load | Measured |
-| [B08](#b08) | Medium | The slow-reply overload guard never triggers | Measured |
 | [B14](#b14) | Medium | Some Part 3 questions assume things about the candidate | Live test |
 | [B15](#b15) | Medium | Language model questions often fall back to scripted ones | Live test |
 
 **Severity:** Critical = can spoil or invalidate a student's test, fix before any student uses it. High = clearly wrong behaviour students or
 operators will meet. Medium = wrong in some situations. Low = small or cosmetic.
 
-The four open bugs need a GPU or the real language model to reproduce, fix and verify.
+The open bugs need a GPU or the real language model to reproduce, fix and verify.
 
 ## High
 
@@ -35,10 +34,6 @@ automatic restart did not trigger. A fix to its trigger was made afterwards and 
 (`worker/load_guard.py`). Not expected at 10 tests or fewer.
 
 ## Medium
-
-### B08
-**The slow-reply guard never triggers.** Measured: the limit is 12 s, the server's own figure reached 6.5 s while candidates waited
-13.3 s. Only the session limit protects the service.
 
 ### B14
 **Part 3 questions that assume things.** Live test. Some questions take for granted something the candidate never said.
@@ -69,6 +64,7 @@ or with a real student.
 | B18 | A device label is shown on the monitor without escaping. The device label is escaped before it is put into the page |
 | B19 | Seasonal topics are asked all year. Seasonal topics are only used in their season |
 | B20 | Dead code and out-of-date comments removed |
+| B08 | The slow-reply overload guard never triggers. The server now measures the delay students wait, from the end of their speech, so the 12 s limit can trigger at overload |
 
 ## Not listed here
 
