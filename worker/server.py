@@ -428,6 +428,22 @@ def v1_result(test_id: str, request: Request):
     return JSONResponse(svc.load_record(path))
 
 
+@app.get("/v1/tests/{test_id}/assessment")
+def v1_assessment(test_id: str, request: Request):
+    """Estimated band of a finished test."""
+    if (denied := _guard(request)) is not None:
+        return denied
+    if test_id in SESSIONS:
+        return svc.error(404, "not_finished", "The test is still running")
+    path = svc.run_file(test_id)
+    if path is None:
+        return svc.error(404, "not_found", "No such test")
+    found = svc.load_record(path).get("assessment")
+    if not found:
+        return svc.error(404, "not_assessed", "This test has no assessment")
+    return {"id": test_id, **{k: found[k] for k in ("band", "estimated", "pronunciation_assessed", "why") if k in found}}
+
+
 @app.get("/v1/tests/{test_id}/audio")
 def v1_audio(test_id: str, request: Request):
     if (denied := _guard(request)) is not None:

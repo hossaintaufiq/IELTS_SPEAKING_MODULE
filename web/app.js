@@ -98,6 +98,10 @@ function onEvent(e) {
     stopPlayback();
   } else if (e.type === "done") {
     finishUi();
+    addMsg("sys", "Working out your band score...");
+  } else if (e.type === "score") {
+    addMsg("sys", e.band == null ? "No band score: " + e.why + "."
+      : "Estimated band score: " + e.band.toFixed(1) + " (practice estimate from what you said; pronunciation is not assessed)");
   }
 }
 function showCard(c, phase) {
