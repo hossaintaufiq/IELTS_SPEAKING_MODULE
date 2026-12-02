@@ -17,7 +17,7 @@ UTIL=$(python -c "print(round(min(0.6, max(0.25, ($VRAM_MB-10000)/$VRAM_MB)), 2)
 echo "vLLM GPU memory fraction: $UTIL (of ${VRAM_MB} MiB)"
 
 echo "== [1/5] vLLM env (background install)"
-( python -m venv /root/vllm-env && /root/vllm-env/bin/pip install -q vllm ) > "$WORK/vllm_install.log" 2>&1 &
+( python -m venv /root/vllm-env && /root/vllm-env/bin/pip install -q vllm==0.34.0 ) > "$WORK/vllm_install.log" 2>&1 &
 VLLM_PID=$!
 
 echo "== [2/5] app deps"
@@ -69,6 +69,8 @@ done
 [ -f /root/work/origins.env ] || echo '# export ALLOWED_ORIGINS=https://ieltsup.org,https://www.ieltsup.org' > /root/work/origins.env
 . /root/work/origins.env
 export HOST=0.0.0.0 PORT=8080 INTERNAL_PORT=8081
+# tests at once, as in the container
+export MAX_SESSIONS="${MAX_SESSIONS:-10}"
 # restart if GPU memory is not freed
 export RECYCLE_ON_LEAK=1
 while true; do
