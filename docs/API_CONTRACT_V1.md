@@ -124,7 +124,9 @@ what you need within that time. The recording covers the whole test (up to 30 mi
 
 **Scoring:** the band is an **estimate**, never an official score (decision D6). It uses the IELTS Speaking Band Descriptors on the
 speech-recognition transcript for three criteria: fluency and coherence, lexical resource, grammatical range and accuracy. The band is
-their average, rounded down to a half band. **Pronunciation is not assessed.** Under 60 words of answers gives `band: null`. Per-criterion
+their average, rounded down to a half band. A language model rates each criterion, and measurements of the answers (corrections per
+100 words, sentence and answer length, word variety) can only **lower** its band, because the model alone rates far too high. Sentences
+aimed at the scorer are not rated. **Pronunciation is not assessed.** Under 60 words of answers gives `band: null`. Per-criterion
 bands and reasons are in the full record (`/result`) for review. Not yet checked against human examiners.
 
 ## 5. Errors and limits
