@@ -125,12 +125,17 @@ _ASKS_EXAMINER = re.compile("|".join((
 )))
 _AND_YOU = re.compile(r"\b(?:what about you|how about you|and you)(?: sir| madam)?$")
 # Asking to change the topic or question: the whole sentence, with or without "?"
+_ANOTHER = r"(?:another|a different|a new|an easier)"
+_THING = r"(?:topic|question|subject|card)"
 _CHANGE = re.compile("(?:" + "|".join((
-    r"(?:(?:can|could|may) (?:i|we) |(?:i want|i would like|i'd like) to |let'?s )?(?:change|skip|switch) "
-    r"(?:the|this|that|to (?:another|a different|the next)) (?:topic|question|subject)",
-    r"(?:next|another|different) (?:topic|question)(?: now)?",
+    r"(?:(?:can|could|may) (?:i|we) |(?:can|could|would|will) you |(?:i want|i would like|i'd like) (?:you )?to |let'?s )?(?:please )?"
+    rf"(?:change|skip|switch) (?:the|this|that|to (?:another|a different|the next)) {_THING}",
+    rf"(?:next|another|different) {_THING}(?: now)?",
     r"(?:can|could|may) (?:i|we) (?:go|move) (?:to|on to) the next(?: (?:one|question|topic))?",
-    r"(?:give|ask) me (?:the |a |another )?(?:next|different|easier) (?:one|question)",
+    rf"(?:(?:can|could|would|will) you )?(?:please )?(?:give|ask) me (?:(?:the|a) (?:next|different|easier)|{_ANOTHER}) (?:one|{_THING})",
+    rf"(?:(?:can|could|may) (?:i|we) (?:have|get)|i want|i would like|i'd like) {_ANOTHER} {_THING}",
+    rf"(?:i am|i'm) not (?:very |really )?comfortable (?:with|about|talking about) (?:this|that|the) {_THING}",
+    rf"i (?:don't|do not) (?:want|wish) to (?:talk|speak) about (?:this|that)(?: {_THING})?",
 )) + ")(?: please)?")
 _CALL_ME = re.compile(
     r"\b(?:call(?:s)? me|(?:i am|i'm|i was|i'm being) called|i go by|(?:everyone|everybody|people|friends|they) calls? me|"
@@ -142,14 +147,23 @@ NOT_NAMES = set("""a again am an and anytime back call can could do don't dont e
 
 
 def is_off_topic_question(text: str) -> bool:
-    """True if the candidate ends by asking the examiner something, or asks to change the question."""
-    if len(text.split()) > 14 or is_repeat_request(text):
+    """True if the candidate ends by asking the examiner something."""
+    if len(text.split()) > 14 or is_repeat_request(text) or is_change_request(text):
         return False
     for sentence in reversed(re.findall(r"[^.!?]+[.!?]*", re.sub(r"\ba\.i\.?", "ai", text, flags=re.I))):
         if clauses(sentence):
             words = _LEADING.sub("", _words(sentence))
-            asks = "?" in sentence and (_ASKS_EXAMINER.match(words) or _AND_YOU.search(words))
-            return bool(asks or _CHANGE.fullmatch(words))
+            return "?" in sentence and bool(_ASKS_EXAMINER.match(words) or _AND_YOU.search(words))
+    return False
+
+
+def is_change_request(text: str) -> bool:
+    """True if the candidate ends by asking for a different topic or question."""
+    if len(text.split()) > 20 or is_repeat_request(text):
+        return False
+    for sentence in reversed(re.findall(r"[^.!?]+[.!?]*", text)):
+        if clauses(sentence):
+            return bool(_CHANGE.fullmatch(_EDGES.sub("", _words(sentence))))
     return False
 
 

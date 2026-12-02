@@ -5,6 +5,7 @@ import pytest
 
 import worker.session as sess
 from worker.examiner.intents import finish_answer, is_finish_request
+from worker.examiner.speech import is_change_request, is_off_topic_question
 from worker.session import ExamSession
 from tests.test_listening import FakeTask, spoken, to_part1, llm_ok, make_timed, into_long_turn
 
@@ -135,7 +136,7 @@ def test_irrelevant_questions_get_a_reminder_then_a_warning_then_the_test_ends()
         await say(s, "What is your name?")
         two = spoken(s)[-1]
         assert s.phase == "part1"
-        await say(s, "Can I change the topic?")
+        await say(s, "Do you like your job?")
         return s, q, one, two
 
     s, q, one, two = asyncio.run(go())
@@ -158,6 +159,54 @@ def test_a_normal_answer_between_irrelevant_questions_does_not_reset_the_count()
         return s
 
     assert asyncio.run(go()).phase == "done"
+
+
+NO_CHANGE = "I'm afraid we can't change the topic. Just tell me what you can."
+
+
+@pytest.mark.parametrize("text", ["Can I change the topic?", "Can we change the topic please", "Sir, could you give me another topic?",
+                                  "I'm not comfortable with this topic.", "Can you change the question?", "Next question please.",
+                                  "I don't know much. Can I have a different question?"])
+def test_requests_for_another_topic_are_recognised(text):
+    assert is_change_request(text) and not is_off_topic_question(text)
+
+
+@pytest.mark.parametrize("text", ["I want to change my job next year.", "I decided to change my subject at university.",
+                                  "I am not comfortable in crowds.", "People often change the topic when they are nervous.",
+                                  "Could you repeat the question?"])
+def test_ordinary_answers_are_not_requests_for_another_topic(text):
+    assert not is_change_request(text)
+
+
+def test_asking_to_change_the_topic_is_refused_then_the_test_moves_on_and_never_ends():
+    async def go():
+        s = make()
+        await to_part1(s)
+        q = s.last_question
+        await say(s, "Can I change the topic?")
+        assert spoken(s)[-1] == f"{NO_CHANGE} {q}" and s.last_question == q
+        await say(s, "Can we change the topic please")
+        assert s.last_question != q
+        q = s.last_question
+        await say(s, "Can I change the topic?")
+        assert spoken(s)[-1] == f"{NO_CHANGE} {q}"  # a new question is refused afresh
+        return s
+
+    s = asyncio.run(go())
+    assert s.off_topic_count == 0 and s.phase != "done"
+
+
+def test_a_change_request_at_the_part_2_card_is_not_taken_as_the_talk():
+    async def go():
+        s, _ = make_timed()
+        await into_long_turn(s)
+        await say(s, "Can I change the topic?")
+        assert spoken(s)[-1] == "I'm afraid we can't change the topic. Please tell me what you can about it."
+        assert s.phase == "part2_speak" and not s.long_turn
+        await say(s, "Please give me another topic.")
+        return s
+
+    assert asyncio.run(go()).phase == "part3"
 
 
 def test_a_real_answer_is_never_counted_as_irrelevant():
