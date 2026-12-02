@@ -436,9 +436,20 @@ Any answer resets the count, and a question only counts as unanswered if no voic
 
 The patterns are in `worker/examiner/intents.py`.
 
+### Asking to change the topic
+
+"Can I change the topic?", "Give me another question", "Next question please" or "I'm not comfortable with this topic". As in the real test, the topic is never changed. These requests do **not** count as irrelevant questions and never end the test.
+
+| Time (same question) | The examiner |
+|---|---|
+| 1st | "I'm afraid we can't change the topic. Just tell me what you can." + the question again |
+| 2nd | Moves on to the next topic or question |
+
+At the Part 2 card (before the talk starts): "I'm afraid we can't change the topic. Please tell me what you can about it." Asked again, the examiner goes to Part 3. Only the last sentence of a turn of 20 words or fewer counts.
+
 ### Irrelevant questions
 
-A question to the examiner instead of an answer ("Are you an AI?", "What's your name?", "How am I doing?", "Can I change the topic?", "Can I go to the next question?") is **never answered**. The count is for the whole test:
+A question to the examiner instead of an answer ("Are you an AI?", "What's your name?", "How am I doing?") is **never answered**. The count is for the whole test:
 
 | Time | The examiner says |
 |---|---|
@@ -446,7 +457,7 @@ A question to the examiner instead of an answer ("Are you an AI?", "What's your 
 | 2nd | "This is an IELTS speaking test, so let's carry on. If you ask another question that is not part of the test, I will have to end the test." + the last question again |
 | 3rd (limit 3) | "I'm sorry, but we have to end the speaking test here. Thank you." and the test ends |
 
-Only turns of 14 words or fewer count, and only their **last sentence**: it must start with a question to the examiner and end with "?", or be a request to change the topic or question. A statement ("I was very happy with my result") or a question the candidate then answers ("Where do you live? I live in Mirpur.") does not count, and neither does "Do you want me to ...?". The patterns are in `worker/examiner/speech.py`.
+Only turns of 14 words or fewer count, and only their **last sentence**: it must start with a question to the examiner and end with "?". A statement ("I was very happy with my result") or a question the candidate then answers ("Where do you live? I live in Mirpur.") does not count, and neither does "Do you want me to ...?". The patterns are in `worker/examiner/speech.py`.
 
 ### The candidate's name
 

@@ -50,6 +50,8 @@ SCRIPT = {
     "part3Intro": lambda subject: f"We've been talking about {subject}, and I'd like to discuss with you one or two more general questions related to this.",
     "part3First": "Let's consider first of all",
     "closing": "Thank you. That is the end of the speaking test.",
+    "noChange": "I'm afraid we can't change the topic. Just tell me what you can.",
+    "noChangeTalk": "I'm afraid we can't change the topic. Please tell me what you can about it.",
     "offTopic": "This is an IELTS speaking test, so let's carry on.",
     "offTopicWarn": "If you ask another question that is not part of the test, I will have to end the test.",
     "offTopicEnd": "I'm sorry, but we have to end the speaking test here. Thank you.",

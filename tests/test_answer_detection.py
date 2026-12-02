@@ -83,7 +83,7 @@ def test_statements_are_not_questions_to_the_examiner(answer):
 
 @pytest.mark.parametrize("question", [
     "I live in Dhaka, what about you?", "Okay sir, are you a robot?", "Are you an A.I.?", "How old are you, sir?",
-    "Was that okay?", "What is my score?", "Can we change the topic please", "Next question please.",
+    "Was that okay?", "What is my score?",
 ])
 def test_questions_to_the_examiner_are_still_detected(question):
     assert is_off_topic_question(question)

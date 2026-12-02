@@ -23,8 +23,8 @@ from worker import load_guard
 from worker.examiner.pacing import wait_seconds
 from worker.examiner.rules import SCRIPT, NextQuestionInput
 from worker.examiner.vocab import unverified_echoes
-from worker.examiner.speech import (NOT_NAMES, extract_call_name, is_noise, is_off_topic_question, is_repeat_request,
-                                    strip_foreign)
+from worker.examiner.speech import (NOT_NAMES, extract_call_name, is_change_request, is_noise, is_off_topic_question,
+                                    is_repeat_request, strip_foreign)
 
 RUNS = Path(__file__).resolve().parent.parent / "runs"
 log = logging.getLogger("speaking.session")
@@ -183,6 +183,7 @@ class ExamSession:
         self.finish_unclear = 0
         self.off_topic_count = 0
         self.off_topic_limit = int(os.getenv("OFFTOPIC_LIMIT", "3"))
+        self._change_declined: tuple[str, str] | None = None  # question where a topic change was refused
         self._pending: list[str] = []
         self._pause_task: asyncio.Task | None = None
         self._responding = False
@@ -341,6 +342,12 @@ class ExamSession:
             return
         self._repeated, self._unanswered = False, 0
         await self.emit({"type": "transcript", "role": "user", "text": text})
+        if self.phase == PART2_SPEAK and not self.confirm_end and not self._p2_started() and is_change_request(text):
+            async with self._lock:
+                if self.phase == PART2_SPEAK:
+                    self.history.append(("candidate", text))
+                    await self._handle_change_request()
+            return
         done_talking = self.phase == PART2_SPEAK and is_done_talking(text)
         if self.phase == PART2_SPEAK and not self.confirm_end and (done_talking or not is_finish_request(text)):
             was_talking = self._p2_started()
@@ -479,6 +486,22 @@ class ExamSession:
         else:
             await self.say(f"{SCRIPT['offTopic']} {self.last_question}".strip())
 
+    async def _handle_change_request(self) -> None:
+        """Refuse politely; if asked again for the same question, move on."""
+        talk = self.phase == PART2_SPEAK
+        asked = (self.phase, "" if talk else self.last_question)
+        if self._change_declined == asked:
+            self._change_declined = None
+            await self.emit({"type": "note", "text": "asked again to change the topic: moving on"})
+            if talk:
+                await self.end_long_turn(gave_up=True)
+            else:
+                await self._move_on()
+            return
+        self._change_declined = asked
+        await self.emit({"type": "note", "text": "asked to change the topic: refused"})
+        await self.say(SCRIPT["noChangeTalk"] if talk else f"{SCRIPT['noChange']} {self.last_question}".strip())
+
     async def _respond(self, text: str) -> None:
         if self._late_continuation:
             # Add it to the previous answer, then ask the question again.
@@ -498,6 +521,8 @@ class ExamSession:
             await self._ask_to_finish()
         elif p not in (PART2_PREP, DONE) and is_repeat_request(text) and self.last_question:
             await self.repeat_question()
+        elif p in (INTRO, NAME, PART1, PART2_FOLLOWUP, PART3) and not gave_name and self.last_question and is_change_request(text):
+            await self._handle_change_request()
         elif p in (INTRO, NAME, PART1, PART2_FOLLOWUP, PART3) and not gave_name and self.last_question \
                 and is_off_topic_question(text):
             await self._handle_off_topic()
