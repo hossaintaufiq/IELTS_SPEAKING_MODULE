@@ -31,6 +31,12 @@ main { display: grid; grid-template-columns: minmax(340px, 460px) 1fr; gap: 20px
 .card .note { color: var(--warn); font-size: 13px; margin-top: 10px; }
 .hidden { display: none; }
 
+.result { border: 1px solid var(--accent); border-radius: 12px; padding: 16px; margin-bottom: 18px; text-align: center; background: #12221e; }
+.result.hidden { display: none; }
+.result h2 { color: var(--accent); }
+.result-band { font: 700 56px/1.1 ui-monospace, Consolas, monospace; }
+.result p { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+
 .orb { width: 150px; height: 150px; margin: 18px auto; border-radius: 50%; display: grid; place-items: center; text-align: center;
   font-size: 13px; color: var(--muted); border: 2px solid var(--line); background: radial-gradient(circle at 40% 35%, #1f2a35, #141b22); transition: all .25s; }
 .orb.listening { border-color: var(--user); color: var(--user); box-shadow: 0 0 0 6px #5b9cf522; }

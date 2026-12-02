@@ -61,7 +61,8 @@ def test_the_service_socket_still_reaches_the_application(gate, monkeypatch):
 
 def test_a_new_route_is_private_until_it_is_listed():
     published = {r.path for r in server.app.routes if getattr(r, "path", None) and public.is_public(r.path.split("{")[0].rstrip("/") + ("/" if "{" in r.path else ""))}
-    assert published == {"/health", "/v1/session", "/v1/tokens", "/v1/tests/{test_id}", "/v1/tests/{test_id}/result", "/v1/tests/{test_id}/audio"}
+    assert published == {"/health", "/v1/session", "/v1/tokens", "/v1/tests/{test_id}", "/v1/tests/{test_id}/result", "/v1/tests/{test_id}/audio",
+                             "/v1/tests/{test_id}/assessment"}
 
 
 def test_the_internal_app_listens_on_loopback_only(monkeypatch):

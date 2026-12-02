@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Awaitable, Callable
 
 from worker.examiner import llm as llm_module
-from worker.examiner import rules
+from worker.examiner import rules, scoring
 from worker.examiner.llm import generate_json
 from worker.examiner.answered import content_words
 from worker.examiner.intents import finish_answer, is_done_talking, is_finish_request
@@ -188,6 +188,9 @@ class ExamSession:
         self._pause_task: asyncio.Task | None = None
         self._responding = False
         self._user_active, self._user_active_since = False, 0.0
+        self.speech_s = 0.0  # time the candidate was heard speaking
+        self.assessment: dict | None = None
+        self._score_task: asyncio.Task | None = None
         # Longest answer (seconds)
         self.answer_cap = {PART1: float(os.getenv("PART1_MAX_ANSWER_S", "60")), PART3: float(os.getenv("PART3_MAX_ANSWER_S", "90"))}
         self._answer_since: float | None = None
@@ -314,6 +317,8 @@ class ExamSession:
             self._pause_task = asyncio.create_task(self._answer_after_pause())
 
     def vad_stopped(self) -> None:
+        if self._user_active:
+            self.speech_s += self.clock() - self._user_active_since
         self._user_active = False
         self._last_voice_at = self.clock()
 
@@ -1002,9 +1007,31 @@ class ExamSession:
         self.status = "completed"
         await self.emit({"type": "done", "reason": self.end_reason})
         path = self.save()
+        if self._score_task is None:
+            self._score_task = asyncio.create_task(self._score())
+        await asyncio.shield(self._score_task)  # a disconnect must not stop the scoring
+        return path
+
+    async def _score(self) -> None:
+        """Rate the test, send the band, then close."""
+        history = list(self.history)
+        if self.phase == PART2_SPEAK and self.long_turn:  # ended during the talk
+            history.append(("candidate", " ".join(self.long_turn)))
+        try:
+            llm = scoring.ask_llm if self._raw_llm is generate_json else self._raw_llm
+            self.assessment = await scoring.assess(history, speech_s=self.speech_s, llm=llm)
+        except Exception as e:
+            log.exception("scoring failed")
+            self.assessment = {"band": None, "estimated": True, "why": f"scoring failed: {type(e).__name__}"}
+        self.save()
+        try:
+            sent = {k: self.assessment[k] for k in ("band", "estimated", "pronunciation_assessed", "why") if k in self.assessment}
+            await self.emit({"type": "score", **sent})
+            self.save()
+        except Exception:
+            log.warning("the candidate left before the score could be sent")
         if self.on_done:
             await self.on_done()
-        return path
 
     def abort(self) -> Path | None:
         """Save what exists after a disconnect."""
@@ -1068,6 +1095,7 @@ class ExamSession:
             "end_reason": reason, "started_at": stamps[0] if stamps else None, "ended_at": stamps[-1] if stamps else None,
             "topics": [t["topic"] for t in self.plan["part1"]], "card": self.plan["cueCard"]["prompt"],
             "name": self.name, "device": self.device, "known_facts": self.known, "mic_chunks_received": self.mic_chunks,
-            "latencies_s": lat, "events": self.log}, indent=2), encoding="utf-8")
+            "latencies_s": lat, **({"assessment": self.assessment} if self.assessment else {}),
+            "events": self.log}, indent=2), encoding="utf-8")
         os.replace(temp, path)                   # never leaves a half-written record
         return path

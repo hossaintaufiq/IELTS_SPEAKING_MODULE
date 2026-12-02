@@ -97,6 +97,7 @@ Text frames, JSON with a `type`:
 | `ignored` | `text`, `why` | Speech discarded as noise. Diagnostic. **[exists]** |
 | `note` | `text` | Why the examiner did something. Diagnostic, safe to hide from students. **[exists]** |
 | `done` | `reason` | The test is over **[exists; `reason` is new]** |
+| `score` | `band` (number or null), `estimated`, `pronunciation_assessed`, `why` (when `band` is null) | A few seconds after `done`; the socket closes after it **[new]** |
 | `error` | `code`, `message` | Something failed in the service **[new]** |
 
 `phase` values, in order: `intro`, `name`, `part1`, `part2_intro`, `part2_prep`, `part2_speak`, `part2_followup`, `part3`, `done`.
@@ -107,7 +108,7 @@ Text frames, JSON with a `type`:
 `no_response` (the candidate stopped answering), `skipped_to_end` (`next_part` past Part 3), `error`.
 
 ### 3.3 Close codes
-`1000` normal end after `done`. `1013` service full, busy, starting or restarting (try again later; `/health` `accepting` says when). `1011` internal error. If the caller drops the connection mid-test the test is saved as
+`1000` normal end after `done` and `score`. `1013` service full, busy, starting or restarting (try again later; `/health` `accepting` says when). `1011` internal error. If the caller drops the connection mid-test the test is saved as
 `status: "aborted"` with whatever happened so far. If the service itself dies during a test, the record kept is the last periodic save (every 30 s), with `status: "aborted"`, `end_reason: "interrupted"`. There is no resume in v1. **[exists as abort+save; status is new]**
 
 ## 4. Results (HTTP, Bearer auth) **[new]**
@@ -115,13 +116,16 @@ Text frames, JSON with a `type`:
 |---|---|
 | `GET /v1/tests/{id}` | `{ id, external_user_id, status, started_at, ended_at, end_reason, phase }`. `status`: `running`, `completed`, `aborted`, `failed`. |
 | `GET /v1/tests/{id}/result` | Full record: examiner and candidate turns with `t`/`at`, phase boundaries, topics and cue card used, latencies, flags. `404` while the test is still running. |
+| `GET /v1/tests/{id}/assessment` | `{ id, band, estimated, pronunciation_assessed, why }`. `404` `not_assessed` if the test was not scored (for example, the caller left mid-test). |
 | `GET /v1/tests/{id}/audio` | The candidate's microphone recording as WAV (16 kHz mono) |
 
 **Retention:** results and recordings are kept for **30 days** and then deleted; after that these calls answer `404`. Fetch and store
 what you need within that time. The recording covers the whole test (up to 30 minutes; the record says `recording_truncated` if longer).
 
-Scoring (the four IELTS criteria) is **not part of v1**. When added it will be a separate `GET /v1/tests/{id}/assessment` returning
-estimated bands with an `estimated: true` flag. No official-score claim (decision D6).
+**Scoring:** the band is an **estimate**, never an official score (decision D6). It uses the IELTS Speaking Band Descriptors on the
+speech-recognition transcript for three criteria: fluency and coherence, lexical resource, grammatical range and accuracy. The band is
+their average, rounded down to a half band. **Pronunciation is not assessed.** Under 60 words of answers gives `band: null`. Per-criterion
+bands and reasons are in the full record (`/result`) for review. Not yet checked against human examiners.
 
 ## 5. Errors and limits
 - HTTP errors (results calls): `401` bad or missing key (with `WWW-Authenticate: Bearer`), `503` no API key configured on the service, `404` unknown test or a test still running (`code: not_finished`). `429` (rate limit) is not implemented yet. Body: `{ "error": { "code": "...", "message": "..." } }`.

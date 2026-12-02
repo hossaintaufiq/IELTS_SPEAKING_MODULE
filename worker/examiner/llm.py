@@ -13,13 +13,14 @@ MODEL = os.getenv("LLM_MODEL", "Qwen/Qwen2.5-7B-Instruct-AWQ")
 last_error = ""
 
 
-async def generate_json(system: str, prompt: str, timeout: float = 10.0) -> dict | None:
+async def generate_json(system: str, prompt: str, timeout: float = 10.0, temperature: float = 0.6,
+                        max_tokens: int | None = None) -> dict | None:
     """Return the reply, or None on failure; timeouts are not retried."""
     global last_error
     body = {
         "model": MODEL,
-        "temperature": 0.6,
-        "max_tokens": int(os.getenv("LLM_MAX_TOKENS", "130")),
+        "temperature": temperature,
+        "max_tokens": max_tokens or int(os.getenv("LLM_MAX_TOKENS", "130")),
         "response_format": {"type": "json_object"},
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
     }
