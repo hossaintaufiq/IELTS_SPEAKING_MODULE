@@ -98,11 +98,20 @@ function onEvent(e) {
     stopPlayback();
   } else if (e.type === "done") {
     finishUi();
-    addMsg("sys", "Working out your band score...");
+    showResult();
   } else if (e.type === "score") {
-    addMsg("sys", e.band == null ? "No band score: " + e.why + "."
-      : "Estimated band score: " + e.band.toFixed(1) + " (practice estimate from what you said; pronunciation is not assessed)");
+    showResult(e);
   }
+}
+// Band score card; without a score it shows that one is coming
+function showResult(score) {
+  $("result").classList.remove("hidden");
+  if (score) state.scored = true;
+  $("result-band").textContent = !score ? "..." : score.band == null ? "-" : score.band.toFixed(1);
+  $("result-note").textContent = !score ? "Working out your band score..."
+    : score.band == null ? "No band score: " + score.why + "."
+    : "Estimated band. A practice estimate, not an official IELTS score. Pronunciation is not assessed.";
+  $("result").scrollIntoView({ block: "nearest" });
 }
 function showCard(c, phase) {
   $("card").classList.remove("hidden");
@@ -169,6 +178,7 @@ async function start() {
     state.ws.onmessage = (m) => (typeof m.data === "string" ? onEvent(JSON.parse(m.data)) : playPcm(m.data));
     state.ws.onclose = (e) => {
       $("conn").textContent = "Disconnected"; $("conn").className = "pill off";
+      if (state.phase === "done" && !state.scored) showResult({ band: null, why: "the connection closed before it arrived" });
       if (state.phase !== "done") addMsg("sys", "Connection lost (code " + e.code + (e.reason ? ", " + e.reason : "") + "). " +
         "If this repeats, the network path to the GPU server is dropping. Reload the page to start again.");
       finishUi();

@@ -11,9 +11,9 @@
     <div class="brand"><span class="logo">IS</span><div><b>IELTS Speaking</b><small>Service monitor</small></div></div>
     <nav class="tabs" id="topnav">
       <a href="#overview" data-tab="overview">Overview</a>
-      <a href="#runlog" data-tab="runlog">Run log</a>
-      <a href="#tests" data-tab="tests">Tests</a>
+      <a href="#results" data-tab="results">Results</a>
       <a href="#failures" data-tab="failures">Failures <i class="count" id="nav-fail" hidden>0</i></a>
+      <a href="#runlog" data-tab="runlog">Run log</a>
       <a href="#serverlog" data-tab="serverlog">Server log</a>
     </nav>
     <div class="status">
@@ -25,48 +25,54 @@
   <div id="m-banner" class="banner" hidden></div>
 
   <main class="page">
-    <!-- the key numbers stay on top of every view -->
-    <section class="tiles" data-view="all">
+    <section class="tiles" data-view="overview results">
       <div class="tile"><span class="k">Tests running</span><span class="v" id="t-running">-</span><span class="s" id="t-cap"></span>
         <div class="meter"><i id="t-meter"></i></div></div>
-      <div class="tile"><span class="k">Reply delay p50</span><span class="v" id="t-p50">-</span><span class="s" id="t-n"></span></div>
+      <div class="tile"><span class="k">Average band</span><span class="v" id="t-band">-</span><span class="s" id="t-bands"></span></div>
       <div class="tile"><span class="k">Reply delay p95</span><span class="v" id="t-p95">-</span><span class="s" id="t-slow"></span></div>
-      <div class="tile"><span class="k">Live captions</span><span class="v" id="t-cap-state">-</span><span class="s" id="t-cap-stats"></span></div>
       <div class="tile"><span class="k">Recent tests</span><span class="v" id="t-total">-</span><span class="s" id="t-counts"></span></div>
-      <div class="tile"><span class="k">Uptime</span><span class="v" id="t-up">-</span><span class="s" id="t-ver"></span></div>
     </section>
 
-    <section class="panel p-live" data-view="overview">
+    <section class="panel" data-view="overview">
       <div class="p-head"><h2>Live tests</h2><span class="muted" id="live-count"></span></div>
       <div class="scroll"><table id="live"><thead><tr>
-        <th>Test</th><th>Candidate</th><th>Device</th><th>Phase</th><th>Elapsed</th><th>Mic level</th><th>Last reply</th><th>Problems</th>
+        <th>Test</th><th>Candidate</th><th>Phase</th><th>Elapsed</th><th>Mic level</th><th>Last reply</th><th>Problems</th>
       </tr></thead><tbody></tbody></table></div>
       <div class="muted empty" id="live-empty">No test is running.</div>
       <div class="pager" id="pg-live"></div>
     </section>
 
-    <section class="panel p-fail" data-view="overview failures">
-      <div class="p-head"><h2>Failures</h2><span class="muted" id="fail-count"></span></div>
-      <p class="muted small">Warnings and errors the service logged since it started, and recent tests that went wrong (newest first).</p>
-      <div class="feed" id="failures"></div>
-      <div class="muted empty" id="fail-empty">Nothing logged. All quiet.</div>
-      <div class="pager" id="pg-fail"></div>
+    <section class="panel" data-view="overview">
+      <div class="p-head"><h2>Latest results</h2><a class="more" href="#results">All results</a></div>
+      <div class="scroll"><table id="latest"><thead><tr>
+        <th>Finished</th><th>Candidate</th><th>Band</th><th>Fluency</th><th>Vocabulary</th><th>Grammar</th><th></th>
+      </tr></thead><tbody></tbody></table></div>
+      <div class="muted empty" id="latest-empty">No finished test yet.</div>
     </section>
 
-    <section class="panel" data-view="overview tests">
-      <div class="p-head"><h2>Reply delay per test</h2><span class="muted">p95 of each recent test, oldest to newest; red = slower than the limit</span></div>
+    <section class="panel" data-view="results">
+      <div class="p-head"><h2>Results</h2>
+        <label class="muted"><input type="checkbox" id="only-problems"> problems only</label></div>
+      <p class="muted small">Bands are practice estimates from the transcript. Pronunciation is not assessed.</p>
+      <div class="scroll"><table id="recent"><thead><tr>
+        <th>Started</th><th>Candidate</th><th>Band</th><th>Fluency</th><th>Vocabulary</th><th>Grammar</th><th>Ended because</th><th>Length</th><th>Reply p95</th><th>Problems</th><th></th>
+      </tr></thead><tbody></tbody></table></div>
+      <div class="muted empty" id="recent-empty">No saved test yet.</div>
+      <div class="pager" id="pg-recent"></div>
+    </section>
+
+    <section class="panel" data-view="results">
+      <div class="p-head"><h2>Reply delay per test</h2><span class="muted">p95, oldest to newest; red = slower than the limit</span></div>
       <div class="chart" id="chart"></div>
       <div class="muted empty" id="chart-empty">No finished test yet.</div>
     </section>
 
-    <section class="panel" data-view="tests">
-      <div class="p-head"><h2>Recent tests</h2>
-        <label class="muted"><input type="checkbox" id="only-problems"> problems only</label></div>
-      <div class="scroll"><table id="recent"><thead><tr>
-        <th>Started</th><th>Test</th><th>Candidate</th><th>Device</th><th>Result</th><th>Ended because</th><th>Length</th><th>Reply p95</th><th>Problems</th><th></th>
-      </tr></thead><tbody></tbody></table></div>
-      <div class="muted empty" id="recent-empty">No saved test yet.</div>
-      <div class="pager" id="pg-recent"></div>
+    <section class="panel" data-view="failures">
+      <div class="p-head"><h2>Failures</h2><span class="muted" id="fail-count"></span></div>
+      <p class="muted small">Warnings and errors since the service started, and recent tests that went wrong (newest first).</p>
+      <div class="feed" id="failures"></div>
+      <div class="muted empty" id="fail-empty">Nothing logged. All quiet.</div>
+      <div class="pager" id="pg-fail"></div>
     </section>
 
     <section class="panel" data-view="runlog">
@@ -101,6 +107,7 @@
       <pre id="sl-view" class="serverlog"></pre>
     </section>
   </main>
+  <footer class="foot muted" id="m-foot"></footer>
   <script src="/static/logs.js"></script>
   <script src="/static/monitor.js"></script>
 </body>

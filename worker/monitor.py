@@ -95,7 +95,9 @@ def summarise_run(record: dict, name: str) -> dict:
         problems.append(f"{slow} slow repl{'ies' if slow > 1 else 'y'}")
     if record.get("mic_seconds") is not None and record.get("mic_rms", 1) < 0.003:
         problems.append("silent microphone")
+    assessment = record.get("assessment") or {}  # numbers only: the reasons quote the candidate
     return {
+        "band": assessment.get("band"), "no_band": assessment.get("why", ""), "criteria": assessment.get("criteria") or {},
         "run": name, "id": record.get("test_id") or name.rsplit("_", 1)[-1], "user": record.get("external_user_id", "") or "",
         "device": record.get("device", "") or "", "status": status, "end_reason": record.get("end_reason", "") or "",
         "started_at": started, "ended_at": ended, "duration_s": round(ended - started, 1) if started and ended else None,

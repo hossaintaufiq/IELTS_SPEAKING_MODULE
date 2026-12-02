@@ -31,6 +31,15 @@ const day = (epoch) => (epoch ? new Date(epoch * 1000).toLocaleDateString([], { 
 const sec = (v) => (v == null ? "-" : v.toFixed(2) + " s");
 const uptime = (s) => (s >= 86400 ? Math.floor(s / 86400) + "d " + Math.floor((s % 86400) / 3600) + "h" : s >= 3600 ? Math.floor(s / 3600) + "h " + Math.floor((s % 3600) / 60) + "m" : mmss(s));
 const tag = (text, kind = "") => `<span class="tag ${kind}">${esc(text)}</span>`;
+const who = (r) => esc(r.user || r.device) || `<span class="mono muted">${esc(r.id)}</span>`;
+const openLog = (r) => `<button class="openlog" data-id="${esc(r.id)}">Open log</button>`;
+// band and the three criteria, as four cells
+const scores = (r) => {
+  const band = r.band != null ? `<span class="band">${r.band.toFixed(1)}</span>`
+    : `<span class="muted" title="${esc(r.no_band)}">${r.no_band ? "no band" : "-"}</span>`;
+  return `<td>${band}</td>` + ["fluency_coherence", "lexical_resource", "grammar"]
+    .map((k) => `<td class="mono">${esc(r.criteria?.[k] ?? "-")}</td>`).join("");
+};
 
 function banner(text, kind = "") {
   const b = $("m-banner");
@@ -61,23 +70,19 @@ function render(d) {
   const m = $("t-meter");
   m.style.width = pct + "%";
   m.className = pct >= 100 ? "bad" : pct >= 80 ? "warn" : "";
-  $("t-p50").textContent = sec(lat.p50);
-  $("t-n").textContent = lat.n ? lat.n + " replies measured" : "no replies yet";
   const p95 = $("t-p95");
   p95.textContent = sec(lat.p95);
   p95.className = "v" + (lat.p95 != null && lat.p95 > lat.slow_over_s ? " bad" : "");
-  $("t-slow").textContent = lat.n ? `${lat.slow} slower than ${lat.slow_over_s} s, max ${sec(lat.max)}` : "";
-  const cp = d.captions || {};
-  const cs = $("t-cap-state");
-  cs.textContent = cp.enabled === undefined ? "-" : cp.enabled ? "on" : "off";
-  cs.className = "v" + (cp.skipped ? " warn" : "");
-  $("t-cap-stats").textContent = !cp.enabled ? (cp.enabled === undefined ? "" : "no caption decoding")
-    : `${cp.decoded} decoded, ${cp.skipped} skipped (busy); last ${cp.window_s} s, every ${cp.interval_s} s, max ${cp.max_concurrent} at once`;
+  $("t-slow").textContent = lat.n ? `typical ${sec(lat.p50)}, ${lat.slow} of ${lat.n} slower than ${lat.slow_over_s} s` : "no replies yet";
+  const banded = d.recent.filter((r) => r.band != null);
+  $("t-band").textContent = banded.length ? (banded.reduce((a, r) => a + r.band, 0) / banded.length).toFixed(1) : "-";
+  $("t-bands").textContent = banded.length ? `${banded.length} scored test${banded.length > 1 ? "s" : ""}` : "no scored test yet";
   const c = d.counts, total = c.completed + c.aborted + c.failed + c.unknown;
   $("t-total").textContent = total;
   $("t-counts").textContent = `${c.completed} completed, ${c.aborted} aborted, ${c.failed} failed` + (c.unknown ? `, ${c.unknown} older` : "");
-  $("t-up").textContent = uptime(s.uptime_s);
-  $("t-ver").textContent = "API v" + s.version + (s.mock ? " (mock mode)" : "");
+  const cp = d.captions || {};
+  $("m-foot").textContent = `Up ${uptime(s.uptime_s)} · API v${s.version}${s.mock ? " (mock mode)" : ""}` +
+    (cp.enabled === undefined ? "" : cp.enabled ? ` · live captions on (${cp.skipped} skipped)` : " · live captions off");
 
   // live tests
   const liveBody = $("live").tBodies[0];
@@ -88,7 +93,7 @@ function render(d) {
     if (r.slow_replies) probs.push(tag(r.slow_replies + " slow", "warn"));
     if (r.started && r.elapsed_s > 10 && r.mic_chunks === 0) probs.push(tag("no mic audio", "bad"));
     const slow = r.last_reply_s != null && r.last_reply_s > lat.slow_over_s;
-    return `<tr class="${probs.length ? "bad" : ""}"><td class="mono">${esc(r.id)}</td><td>${esc(r.user) || "-"}</td><td>${esc(r.device) || "-"}</td>` +
+    return `<tr class="${probs.length ? "bad" : ""}"><td class="mono">${esc(r.id)}</td><td>${who(r)}</td>` +
       `<td>${esc(PHASES[r.phase] || r.phase)}${r.started ? "" : " " + tag("not started")}</td><td class="mono">${mmss(r.elapsed_s)}</td>` +
       `<td class="mono">${r.mic_rms.toFixed(3)}</td><td class="mono">${slow ? tag(sec(r.last_reply_s), "warn") : sec(r.last_reply_s)}</td>` +
       `<td>${probs.join("") || tag("none", "ok")}</td></tr>`;
@@ -111,16 +116,19 @@ function render(d) {
   nf.textContent = items.length;
   $("fail-count").textContent = items.length ? items.length + " item" + (items.length > 1 ? "s" : "") : "";
 
-  // recent tests
+  // latest results
+  $("latest").tBodies[0].innerHTML = d.recent.slice(0, 6).map((r) =>
+    `<tr><td class="mono">${esc(day(r.ended_at))} ${esc(clock(r.ended_at))}</td><td>${who(r)}</td>${scores(r)}<td>${openLog(r)}</td></tr>`).join("");
+  $("latest-empty").hidden = d.recent.length > 0;
+
+  // all results
   const only = $("only-problems").checked;
   const rows = d.recent.filter((r) => !only || r.failed);
   $("recent").tBodies[0].innerHTML = paged("recent", rows, $("pg-recent")).map((r) => {
-    const kind = r.status === "completed" ? "ok" : r.status === "unknown" ? "" : "bad";
     const p95v = r.latency.p95, slow = p95v != null && p95v > r.latency.slow_over_s;
-    return `<tr class="${r.failed ? "bad" : ""}"><td class="mono">${esc(day(r.started_at))} ${esc(clock(r.started_at))}</td><td class="mono">${esc(r.id)}</td>` +
-      `<td>${esc(r.user) || "-"}</td><td>${esc(r.device) || "-"}</td><td>${tag(r.status === "unknown" ? "older run" : r.status, kind)}</td>` +
-      `<td>${esc(REASONS[r.end_reason] || r.end_reason || "-")}</td><td class="mono">${mmss(r.duration_s)}</td>` +
-      `<td class="mono">${slow ? tag(sec(p95v), "warn") : sec(p95v)}</td><td>${r.problems.map((p) => tag(p, "bad")).join("") || tag("none", "ok")}</td><td><button class="openlog" data-id="${esc(r.id)}">Open log</button></td></tr>`;
+    return `<tr class="${r.failed ? "bad" : ""}"><td class="mono">${esc(day(r.started_at))} ${esc(clock(r.started_at))}</td>` +
+      `<td>${who(r)}</td>${scores(r)}<td>${esc(REASONS[r.end_reason] || r.end_reason || "-")}</td><td class="mono">${mmss(r.duration_s)}</td>` +
+      `<td class="mono">${slow ? tag(sec(p95v), "warn") : sec(p95v)}</td><td>${r.problems.map((p) => tag(p, "bad")).join("") || "-"}</td><td>${openLog(r)}</td></tr>`;
   }).join("");
   $("recent-empty").hidden = rows.length > 0;
   // reply delay chart
@@ -149,7 +157,7 @@ async function poll() {
 }
 
 // Navigation
-const VIEWS = ["overview", "runlog", "tests", "failures", "serverlog"];
+const VIEWS = ["overview", "results", "failures", "runlog", "serverlog"];
 function showView() {
   const h = (location.hash || "#overview").slice(1);
   const v = VIEWS.includes(h) ? h : "overview";
@@ -166,7 +174,7 @@ document.addEventListener("click", (ev) => {
 });
 
 // Open a saved run
-$("recent").addEventListener("click", async (ev) => {
+document.addEventListener("click", async (ev) => {
   const b = ev.target.closest(".openlog");
   if (!b) return;
   const list = await (await fetch("/api/runs")).json();
